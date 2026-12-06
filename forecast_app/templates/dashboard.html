@@ -30,6 +30,7 @@
     <div class="status">
       <span id="statusPill" class="pill pill-wait">Đang kết nối…</span>
       <span id="statusMeta" class="meta chips"></span>
+      <span id="freshness" class="meta fresh" aria-live="off"></span>
     </div>
   </header>
 
@@ -69,6 +70,11 @@
           </div>
           <span id="tagNext" class="tag tag-next" hidden>Giờ tới <b id="tagNextVal"></b></span>
         </div>
+
+        <div id="advice" class="advice" hidden>
+          <p id="adviceText"></p>
+          <p class="fine">Khuyến nghị chung theo mức chất lượng không khí, không thay thế tư vấn y tế.</p>
+        </div>
       </section>
 
       <div class="stats">
@@ -93,12 +99,17 @@
     <section class="panel">
       <div class="panel-head">
         <h2>Diễn biến PM2.5 của trạm</h2>
-        <ul class="legend">
-          <li><i class="sw sw-obs"></i>Quan trắc</li>
-          <li><i class="sw sw-fc"></i>Dự báo giờ tới</li>
-          <li><i class="sw sw-past"></i>Dự báo trước đó</li>
-        </ul>
+        <label class="picker compact">
+          <span>So sánh với</span>
+          <select id="compareSelect"><option value="">Không so sánh</option></select>
+        </label>
       </div>
+      <ul class="legend">
+        <li><i class="sw sw-obs"></i>Quan trắc</li>
+        <li><i class="sw sw-fc"></i>Dự báo giờ tới</li>
+        <li><i class="sw sw-past"></i>Dự báo trước đó</li>
+        <li id="legendCmp" hidden><i class="sw sw-cmp"></i><span id="legendCmpName"></span></li>
+      </ul>
       <div id="chart" class="chart"></div>
       <p class="note">Các dải màu nền là mức chất lượng không khí. Vạch nối chấm dự báo với đường quan trắc cho thấy dự báo đã lệch bao nhiêu.</p>
     </section>
@@ -106,8 +117,32 @@
     <section class="panel">
       <div class="panel-head">
         <h2>Các trạm</h2>
-        <p class="meta">Chọn một trạm để xem chi tiết</p>
+        <div class="tools">
+          <label class="picker compact">
+            <span>Sắp xếp</span>
+            <select id="sortSelect">
+              <option value="name">Theo tên</option>
+              <option value="high">PM2.5 dự báo cao nhất</option>
+              <option value="low">PM2.5 dự báo thấp nhất</option>
+              <option value="change">Thay đổi nhiều nhất</option>
+            </select>
+          </label>
+          <label class="picker compact">
+            <span>Mức</span>
+            <select id="levelFilter">
+              <option value="">Tất cả</option>
+              <option value="0">Tốt</option>
+              <option value="1">Trung bình</option>
+              <option value="2">Không tốt cho nhóm nhạy cảm</option>
+              <option value="3">Không tốt</option>
+              <option value="4">Rất không tốt</option>
+              <option value="5">Nguy hại</option>
+            </select>
+          </label>
+          <button type="button" id="exportStations" class="btn">Tải CSV</button>
+        </div>
       </div>
+      <p class="meta tiles-hint">Chọn một trạm để xem chi tiết ở phần trên.</p>
       <div id="stationGrid" class="tiles"></div>
     </section>
 
@@ -119,7 +154,10 @@
       </section>
 
       <section class="panel">
-        <div class="panel-head"><h2>Sai số trên luồng realtime</h2></div>
+        <div class="panel-head">
+          <h2>Sai số trên luồng realtime</h2>
+          <button type="button" id="exportErrors" class="btn">Tải CSV</button>
+        </div>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Trạm</th><th>Số mẫu</th><th>MAE</th><th>Lệch TB</th></tr></thead>
@@ -129,6 +167,32 @@
         <p class="note">Lệch TB = thực tế − dự báo. Số dương nghĩa là mô hình đang dự báo thấp hơn thực tế.</p>
       </section>
     </div>
+
+    <details class="panel about">
+      <summary>Cách hoạt động</summary>
+      <div class="about-grid">
+        <section>
+          <h3>Dữ liệu</h3>
+          <p>Một trình mô phỏng phát lại số liệu của 12 trạm quan trắc Bắc Kinh, mỗi 2 giây là 1 giờ dữ liệu. Ứng dụng lấy dữ liệu liên tục và giữ lại 72 giờ gần nhất của từng trạm.</p>
+        </section>
+        <section>
+          <h3>Đặc trưng</h3>
+          <p>Từ chuỗi giờ trước đó, ứng dụng tạo ra 50 đặc trưng: PM2.5 ở các mốc 1, 2, 3, 6, 12 và 24 giờ trước, trung bình và độ biến động trượt, các chất ô nhiễm khác, thời tiết, và chu kỳ theo giờ, thứ, tháng.</p>
+        </section>
+        <section>
+          <h3>Mô hình</h3>
+          <p>Mô hình tổ hợp (stacking) kết hợp nhiều mô hình con để dự báo PM2.5 của giờ kế tiếp. Dữ liệu được chia theo thời gian thành train, validation và test để mô hình không nhìn thấy tương lai.</p>
+        </section>
+        <section>
+          <h3>Cách đánh giá</h3>
+          <p>MAE là sai số tuyệt đối trung bình, RMSE phạt nặng các lần lệch lớn, R² cho biết mô hình giải thích được bao nhiêu biến động. Baseline là cách dự báo đơn giản nhất: giờ sau bằng giờ này. Mô hình chỉ có ích khi tốt hơn baseline.</p>
+        </section>
+        <section class="wide">
+          <h3>Giới hạn cần biết</h3>
+          <p>Trình mô phỏng phát lại dữ liệu cũ mà mô hình đã học một phần lúc huấn luyện, nên sai số realtime không phải ước lượng hoàn toàn độc lập. Con số đáng tin hơn là kết quả trên tập test. Khuyến nghị sức khỏe chỉ là thông tin chung.</p>
+        </section>
+      </div>
+    </details>
   </main>
 
   <footer>Dữ liệu từ beijing-observation-simulator, làm mới mỗi 5 giây.</footer>
