@@ -27,6 +27,9 @@ def build_latest_feature_row(df_station: pd.DataFrame, feature_columns: list[str
     full_idx = pd.date_range(df.index.min(), df.index.max(), freq="1h")
     df = df.reindex(full_idx)
     df.index.name = "source_datetime"
+ # Giống lúc train (prepare_training_data.py): điền giá trị thiếu từ quá khứ, theo thời gian.
+    if numeric_cols:
+        df[numeric_cols] = df[numeric_cols].ffill()
 
     # Đặc trưng chu kỳ thời gian tại mốc giờ mới nhất
     hour = df.index.hour
@@ -73,6 +76,4 @@ def build_latest_feature_row(df_station: pd.DataFrame, feature_columns: list[str
             latest_row[col] = np.nan
 
     return latest_row[feature_columns]
-    # Giống lúc train (prepare_training_data.py): điền giá trị thiếu từ quá khứ, theo thời gian.
-    if numeric_cols:
-        df[numeric_cols] = df[numeric_cols].ffill()
+   
