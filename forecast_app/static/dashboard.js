@@ -5,12 +5,18 @@ const $ = (id) => document.getElementById(id);
 
 // Mức chất lượng không khí theo PM2.5 (khớp classify_pm25_aqi ở server)
 const LEVELS = [
-  { api: "Good", label: "Tốt", color: "--c-good" },
-  { api: "Moderate", label: "Trung bình", color: "--c-moderate" },
-  { api: "Unhealthy for Sensitive Groups", label: "Không tốt cho nhóm nhạy cảm", short: "Nhạy cảm", color: "--c-usg" },
-  { api: "Unhealthy", label: "Không tốt", color: "--c-unhealthy" },
-  { api: "Very Unhealthy", label: "Rất không tốt", short: "Rất không tốt", color: "--c-very" },
-  { api: "Hazardous", label: "Nguy hại", color: "--c-haz" },
+  { api: "Good", label: "Tốt", color: "--c-good",
+    advice: "Không khí tốt. Mọi người có thể hoạt động ngoài trời bình thường." },
+  { api: "Moderate", label: "Trung bình", color: "--c-moderate",
+    advice: "Chấp nhận được. Người rất nhạy cảm với bụi mịn nên cân nhắc giảm vận động mạnh kéo dài ngoài trời." },
+  { api: "Unhealthy for Sensitive Groups", label: "Không tốt cho nhóm nhạy cảm", short: "Nhạy cảm", color: "--c-usg",
+    advice: "Người có bệnh hô hấp hoặc tim mạch, người lớn tuổi và trẻ em nên hạn chế vận động mạnh ngoài trời." },
+  { api: "Unhealthy", label: "Không tốt", color: "--c-unhealthy",
+    advice: "Mọi người nên giảm vận động mạnh ngoài trời. Nhóm nhạy cảm nên ở trong nhà, nếu phải ra ngoài thì đeo khẩu trang lọc bụi mịn (N95)." },
+  { api: "Very Unhealthy", label: "Rất không tốt", short: "Rất không tốt", color: "--c-very",
+    advice: "Hạn chế ra ngoài. Đóng cửa sổ, dùng máy lọc không khí nếu có, và đeo khẩu trang N95 khi cần di chuyển." },
+  { api: "Hazardous", label: "Nguy hại", color: "--c-haz",
+    advice: "Ở trong nhà và đóng kín cửa. Tránh mọi hoạt động ngoài trời." },
 ];
 const EDGES = [0, 12, 35.4, 55.4, 150.4, 250.4, 350];
 const levelByApi = (api) => LEVELS.find((l) => l.api === api) || null;
@@ -38,6 +44,11 @@ let modelInfo = null;
 let lastErrors = null;
 let busy = false;
 let chartData = null;
+let lastFc = null;
+let lastOkAt = null;
+let compareStation = "";
+let sortMode = "name";
+let levelFilter = "";
 
 async function getJSON(url) {
   const resp = await fetch(url, { cache: "no-store" });
@@ -98,7 +109,7 @@ function renderHealth(h) {
 }
 
 // ---------- lưới trạm ----------
-function renderStations(fc) {
+function syncStationOptions(fc) {
   const names = [...fc.forecasts.map((f) => f.station), ...Object.keys(fc.warming_up_stations || {})].sort();
   const select = $("stationSelect");
   const have = [...select.options].map((o) => o.value);
@@ -107,8 +118,38 @@ function renderStations(fc) {
     if (!station || !names.includes(station)) station = names[0];
     select.value = station;
   }
+  if (compareStation === station) compareStation = "";
 
-  const tiles = fc.forecasts.map((f) => {
+  // danh sách so sánh: mọi trạm trừ trạm đang chọn
+  const cmp = $("compareSelect");
+  const wanted = names.filter((n) => n !== station);
+  const haveCmp = [...cmp.options].slice(1).map((o) => o.value);
+  if (wanted.length !== haveCmp.length || wanted.some((n, i) => n !== haveCmp[i])) {
+    const none = el("option", "Không so sánh");
+    none.value = "";
+    cmp.replaceChildren(none, ...wanted.map((n) => el("option", n)));
+  }
+  if (compareStation && !wanted.includes(compareStation)) compareStation = "";
+  cmp.value = compareStation;
+}
+
+function renderTiles() {
+  const fc = lastFc;
+  if (!fc) return;
+  const idxOf = (f) => LEVELS.indexOf(levelByApi(f.aqi_category));
+  let items = fc.forecasts.slice();
+  if (levelFilter !== "") items = items.filter((f) => idxOf(f) === Number(levelFilter));
+  const pred = (f) => (isNum(f.predicted_pm25) ? f.predicted_pm25 : 0);
+  const change = (f) => (isNum(f.predicted_pm25) && isNum(f.observed_pm25) ? Math.abs(f.predicted_pm25 - f.observed_pm25) : -1);
+  const order = {
+    name: (a, b) => a.station.localeCompare(b.station),
+    high: (a, b) => pred(b) - pred(a),
+    low: (a, b) => pred(a) - pred(b),
+    change: (a, b) => change(b) - change(a),
+  };
+  items.sort(order[sortMode] || order.name);
+
+  const tiles = items.map((f) => {
     const lv = levelByApi(f.aqi_category);
     const b = document.createElement("button");
     b.type = "button";
@@ -124,11 +165,14 @@ function renderStations(fc) {
     );
     return b;
   });
-  for (const [name, progress] of Object.entries(fc.warming_up_stations || {})) {
-    const d = el("div", null, "tile tile-wait");
-    d.append(el("span", name, "tile-name"), el("span", "--", "tile-val"), el("span", `Đang thu thập ${progress}`, "tile-obs"));
-    tiles.push(d);
+  if (levelFilter === "") {
+    for (const [name, progress] of Object.entries(fc.warming_up_stations || {})) {
+      const d = el("div", null, "tile tile-wait");
+      d.append(el("span", name, "tile-name"), el("span", "--", "tile-val"), el("span", `Đang thu thập ${progress}`, "tile-obs"));
+      tiles.push(d);
+    }
   }
+  if (!tiles.length) tiles.push(el("p", "Hiện chưa có trạm nào ở mức này.", "tiles-empty"));
   $("stationGrid").replaceChildren(...tiles);
 }
 
@@ -173,6 +217,14 @@ function renderHero(fc, errors) {
     chip.hidden = true;
   }
 
+  const advice = $("advice");
+  if (lv) {
+    $("adviceText").textContent = lv.advice;
+    advice.hidden = false;
+  } else {
+    advice.hidden = true;
+  }
+
   placeMarker($("pinNow"), $("tagNow"), $("tagNowVal"), f ? f.observed_pm25 : null);
   placeMarker($("pinNext"), $("tagNext"), $("tagNextVal"), f ? f.predicted_pm25 : null);
 
@@ -194,7 +246,7 @@ function renderGain(info) {
 }
 
 // ---------- biểu đồ SVG ----------
-function buildChartData(history, forecast, pastRows) {
+function buildChartData(history, forecast, pastRows, cmpHistory, cmpName) {
   const pts = history.points;
   const labels = pts.map((p) => stamp(p.source_datetime));
   const observed = pts.map((p) => (isNum(p.pm25) ? p.pm25 : null));
@@ -208,7 +260,12 @@ function buildChartData(history, forecast, pastRows) {
     past.push(null);
     ahead = { from: lastObsIdx, fromVal: observed[lastObsIdx], to: labels.length - 1, toVal: forecast.predicted_pm25 };
   }
-  return { labels, observed, past, ahead };
+  let cmp = null;
+  if (cmpHistory && cmpHistory.points) {
+    const byLabel = new Map(cmpHistory.points.map((p) => [stamp(p.source_datetime), p.pm25]));
+    cmp = labels.map((l) => (isNum(byLabel.get(l)) ? byLabel.get(l) : null));
+  }
+  return { labels, observed, past, ahead, cmp, cmpName };
 }
 
 function niceMax(maxVal) {
@@ -234,7 +291,7 @@ function drawChart() {
   const ph = H - m.t - m.b;
   const n = d.labels.length;
 
-  const vals = [...d.observed, ...d.past].filter(isNum);
+  const vals = [...d.observed, ...d.past, ...(d.cmp || [])].filter(isNum);
   if (d.ahead) vals.push(d.ahead.toVal);
   const { step, max } = niceMax(Math.max(...vals, 0));
   const X = (i) => m.l + (n > 1 ? i / (n - 1) : 0.5) * pw;
@@ -286,13 +343,26 @@ function drawChart() {
   const grad = svg("linearGradient", { id: "obsFill", x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
   svg("stop", { offset: "0%", "stop-color": obsColor, "stop-opacity": 0.28 }, grad);
   svg("stop", { offset: "100%", "stop-color": obsColor, "stop-opacity": 0 }, grad);
-  const runs = [];
-  let run = [];
-  d.observed.forEach((v, i) => {
-    if (isNum(v)) run.push(i);
-    else if (run.length) { runs.push(run); run = []; }
-  });
-  if (run.length) runs.push(run);
+  const runsOf = (arr) => {
+    const out = [];
+    let cur = [];
+    arr.forEach((v, i) => {
+      if (isNum(v)) cur.push(i);
+      else if (cur.length) { out.push(cur); cur = []; }
+    });
+    if (cur.length) out.push(cur);
+    return out;
+  };
+  // trạm so sánh vẽ trước để đường chính nằm trên
+  if (d.cmp) {
+    const cmpColor = cssVar("--cmp");
+    for (const r of runsOf(d.cmp)) {
+      if (r.length < 2) continue;
+      const line = r.map((i, k) => `${k ? "L" : "M"}${X(i).toFixed(1)} ${Y(d.cmp[i]).toFixed(1)}`).join(" ");
+      svg("path", { d: line, fill: "none", stroke: cmpColor, "stroke-width": 1.8, "stroke-linejoin": "round", "stroke-linecap": "round", opacity: 0.9 }, s);
+    }
+  }
+  const runs = runsOf(d.observed);
   const baseY = Y(0);
   for (const r of runs) {
     const line = r.map((i, k) => `${k ? "L" : "M"}${X(i).toFixed(1)} ${Y(d.observed[i]).toFixed(1)}`).join(" ");
@@ -341,6 +411,7 @@ function drawChart() {
     const lines = [el("div", d.labels[i], "t")];
     const row = (k, v) => { const r = el("div"); r.append(`${k} `, el("b", v)); lines.push(r); };
     if (isNum(d.observed[i])) row("Quan trắc", fmt(d.observed[i]));
+    if (d.cmp && isNum(d.cmp[i])) row(d.cmpName, fmt(d.cmp[i]));
     if (isNum(d.past[i])) {
       row("Dự báo trước đó", fmt(d.past[i]));
       if (isNum(d.observed[i])) row("Lệch", signed(d.observed[i] - d.past[i]));
@@ -454,7 +525,13 @@ async function refresh() {
     else {
       $("statusPill").textContent = "Không gọi được API";
       $("statusPill").className = "pill pill-bad";
+      if (fc.status !== "fulfilled") {
+        const banner = $("banner");
+        banner.hidden = false;
+        banner.textContent = "Chưa kết nối được máy chủ. Nếu dịch vụ vừa được mở lại, thường mất 30–60 giây để khởi động, trang sẽ tự thử lại.";
+      }
     }
+    if (health.status === "fulfilled" && fc.status === "fulfilled") lastOkAt = Date.now();
 
     if (!modelInfo) {
       try { modelInfo = await getJSON("/api/v1/model"); } catch (_) { /* thử lại ở vòng sau */ }
@@ -465,14 +542,22 @@ async function refresh() {
     renderErrors(lastErrors);
 
     if (fc.status === "fulfilled") {
-      renderStations(fc.value);
-      renderHero(fc.value, lastErrors);
+      lastFc = fc.value;
+      syncStationOptions(lastFc);
+      renderTiles();
+      renderHero(lastFc, lastErrors);
       if (station) {
         try {
           const history = await getJSON(`/api/v1/observations/${encodeURIComponent(station)}?limit=48`);
           const f = fc.value.forecasts.find((x) => x.station === station) || null;
           const rows = lastErrors && lastErrors.recent ? lastErrors.recent.filter((r) => r.station === station) : [];
-          chartData = buildChartData(history, f, rows);
+          let cmpHistory = null;
+          if (compareStation) {
+            try { cmpHistory = await getJSON(`/api/v1/observations/${encodeURIComponent(compareStation)}?limit=48`); } catch (_) { /* bỏ qua */ }
+          }
+          chartData = buildChartData(history, f, rows, cmpHistory, compareStation);
+          $("legendCmp").hidden = !chartData.cmp;
+          $("legendCmpName").textContent = compareStation;
           drawChart();
         } catch (_) { /* trạm chưa có dữ liệu */ }
       }
@@ -484,6 +569,7 @@ async function refresh() {
 
 function pick(name) {
   station = name;
+  if (compareStation === name) compareStation = "";
   $("stationSelect").value = name;
   refresh();
 }
@@ -491,6 +577,65 @@ $("stationSelect").addEventListener("change", (e) => pick(e.target.value));
 $("stationGrid").addEventListener("click", (e) => {
   const tile = e.target.closest("[data-station]");
   if (tile) pick(tile.dataset.station);
+});
+
+$("compareSelect").addEventListener("change", (e) => {
+  compareStation = e.target.value;
+  refresh();
+});
+$("sortSelect").addEventListener("change", (e) => { sortMode = e.target.value; renderTiles(); });
+$("levelFilter").addEventListener("change", (e) => { levelFilter = e.target.value; renderTiles(); });
+
+function tickFresh() {
+  const box = $("freshness");
+  if (!lastOkAt) { box.textContent = ""; return; }
+  const sec = Math.max(0, Math.round((Date.now() - lastOkAt) / 1000));
+  box.textContent = sec < 2 ? "Vừa cập nhật" : `Cập nhật ${sec} giây trước`;
+  box.classList.toggle("stale", sec > 20);
+}
+setInterval(tickFresh, 1000);
+
+// ---------- tải CSV (mở được bằng Excel, giữ tiếng Việt) ----------
+function downloadCsv(name, header, rows) {
+  const cell = (v) => {
+    let t = v === null || v === undefined ? "" : String(v);
+    if (typeof v === "string" && /^[=+\-@]/.test(t)) t = "'" + t; // tránh bị Excel hiểu là công thức
+    return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  };
+  const text = "\ufeff" + [header, ...rows].map((r) => r.map(cell).join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+function fileStamp() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
+}
+$("exportStations").addEventListener("click", () => {
+  if (!lastFc) return;
+  downloadCsv(
+    `du-bao-pm25-${fileStamp()}.csv`,
+    ["Trạm", "Thời điểm quan trắc", "Thời điểm dự báo", "PM2.5 quan trắc", "PM2.5 dự báo", "Mức"],
+    lastFc.forecasts.map((f) => {
+      const lv = levelByApi(f.aqi_category);
+      return [f.station, f.observation_time, f.forecast_time, f.observed_pm25, f.predicted_pm25, lv ? lv.label : f.aqi_category];
+    }),
+  );
+});
+$("exportErrors").addEventListener("click", () => {
+  const by = lastErrors && lastErrors.summary && lastErrors.summary.by_station;
+  if (!by) return;
+  downloadCsv(
+    `sai-so-realtime-${fileStamp()}.csv`,
+    ["Trạm", "Số mẫu", "MAE", "Lệch trung bình"],
+    Object.entries(by).map(([n, v]) => [n, v.n, v.mae, v.bias]),
+  );
 });
 
 refresh();
