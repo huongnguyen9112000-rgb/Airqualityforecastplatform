@@ -1,146 +1,184 @@
-# File: tests/test_consumer.py
-"""Test consumer với simulator giả (không cần mạng, không cần httpx)."""
+# File: forecast_app/consumer.py
+"""Consumer của shared session (Dự án 3-0).
+
+Mỗi vòng lặp:
+1. GET /api/v1/live          -> lấy session_id và current_sequence
+2. Nếu session_id đổi        -> xoá buffer, backfill lại từ đầu
+3. GET /api/v1/live/events?after_sequence=N&limit=500 -> lấy MỌI sự kiện chưa thấy
+4. Nếu server trả 410        -> đọc oldest_available_sequence rồi lấy lại từ đó
+5. Nếu cycle đổi (replay lại từ 2013-03-01) -> xoá buffer vì thời gian nhảy ngược
+"""
 import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
+from typing import Any
 
 from forecast_app.buffer import StationObservationBuffer
 
-STATIONS = ["Aotizhongxin", "Changping", "Dingling"]
-TZ8 = timezone(timedelta(hours=8))
-START = datetime(2013, 3, 1, tzinfo=TZ8)
+EVENTS_LIMIT = 500  # giới hạn của API
 
 
-class FakeResponse:
-    def __init__(self, status_code, payload):
-        self.status_code = status_code
-        self._payload = payload
+class ObservationConsumer:
+    def __init__(
+        self,
+        base_url: str,
+        buffer: StationObservationBuffer,
+        poll_interval_seconds: float = 3.0,
+        timeout_seconds: float = 60.0,
+        api_prefix: str = "/api/v1",
+        backfill_events: int = 72,
+        client: Any | None = None,
+    ) -> None:
+        self.api_url = f"{base_url.rstrip('/')}{api_prefix}"
+        self.buffer = buffer
+        self.poll_interval_seconds = poll_interval_seconds
+        self.timeout_seconds = timeout_seconds
+        self.backfill_events = max(1, min(backfill_events, EVENTS_LIMIT))
+        self._client = client  # cho phép thay client khi test
 
-    def json(self):
-        return self._payload
+        self._task: asyncio.Task[None] | None = None
+        self._stop_event = asyncio.Event()
 
-    def raise_for_status(self):
-        if self.status_code >= 400:
-            raise RuntimeError(f"HTTP {self.status_code}")
+        self.session_id: str | None = None
+        self.cycle: int | None = None
+        self.last_sequence: int | None = None
+        self.last_source_datetime: str | None = None
+        self.connected: bool = False
+        self.last_poll_at: datetime | None = None
+        self.last_error: str | None = None
+        self.total_events: int = 0
 
+    # ---------- HTTP ----------
+    async def _get(self, client: Any, path: str, params: dict[str, Any] | None = None):
+        return await client.get(f"{self.api_url}{path}", params=params)
 
-class FakeSimulator:
-    """Mô phỏng /live và /live/events của Dự án 3-0 (giữ tối đa `retain` sự kiện gần nhất)."""
+    def _reset_stream(self, reason: str) -> None:
+        self.buffer.clear()
+        self.last_sequence = None
+        self.last_source_datetime = None
 
-    def __init__(self, current_sequence=100, retain=500, session_id="sess-A", cycle=0):
-        self.session_id = session_id
-        self.current_sequence = current_sequence
-        self.retain = retain
-        self.cycle = cycle
-        self.calls: list[tuple[str, dict]] = []
+    # ---------- xử lý sự kiện ----------
+    def _ingest_event(self, event: dict[str, Any]) -> int:
+        seq = event.get("sequence")
+        if seq is None:
+            return 0
+        if self.last_sequence is not None and seq <= self.last_sequence:
+            return 0  # trùng hoặc cũ: bỏ qua theo (session_id, sequence)
 
-    def _event(self, seq):
-        dt = START + timedelta(hours=seq)
-        return {
-            "event_type": "air_quality.observation",
-            "session_id": self.session_id,
-            "sequence": seq,
-            "source_datetime": dt.isoformat(),
-            "cycle": self.cycle,
-            "observations": [
-                {"station": s, "pm25": 50.0 + seq % 7, "pm10": 80.0, "co": None, "wind_direction": "N"}
-                for s in STATIONS
-            ],
-        }
+        cycle = event.get("cycle")
+        if cycle is not None and self.cycle is not None and cycle != self.cycle:
+            # Replay quay lại 2013-03-01: dữ liệu cũ không còn liền mạch với dữ liệu mới.
+            self.buffer.clear()
+        if cycle is not None:
+            self.cycle = cycle
 
-    async def get(self, url, params=None):
-        params = params or {}
-        path = url.split("/api/v1", 1)[1]
-        self.calls.append((path, dict(params)))
-        if path == "/live":
-            return FakeResponse(200, {"session_id": self.session_id, "current_sequence": self.current_sequence})
-        if path == "/live/events":
-            oldest = max(0, self.current_sequence - self.retain + 1)
-            after, limit = params["after_sequence"], params["limit"]
-            if after < oldest - 1:
-                return FakeResponse(410, {"detail": {"message": "gone", "oldest_available_sequence": oldest}})
-            seqs = [q for q in range(after + 1, self.current_sequence + 1)][:limit]
-            return FakeResponse(
-                200,
-                {"session_id": self.session_id, "after_sequence": after, "count": len(seqs),
-                 "events": [self._event(q) for q in seqs]},
+        source_dt = event.get("source_datetime")
+        count = 0
+        for obs in event.get("observations", []):
+            if not isinstance(obs, dict) or "station" not in obs:
+                continue
+            # source_datetime nằm ở envelope, phải gắn vào từng bản ghi trạm.
+            self.buffer.add_observation({**obs, "source_datetime": source_dt})
+            count += 1
+
+        self.last_sequence = int(seq)
+        self.last_source_datetime = source_dt
+        self.total_events += 1
+        return count
+
+    async def _fetch_events(self, client: Any, after_sequence: int) -> list[dict[str, Any]]:
+        params = {"after_sequence": after_sequence, "limit": EVENTS_LIMIT}
+        resp = await self._get(client, "/live/events", params)
+        if resp.status_code == 410:
+            # Sự kiện đã bị xoá khỏi bộ nhớ của server: bắt đầu từ cái cũ nhất còn lại.
+            detail = resp.json().get("detail", {})
+            oldest = int(detail.get("oldest_available_sequence", 0))
+            resp = await self._get(
+                client, "/live/events", {"after_sequence": oldest - 1, "limit": EVENTS_LIMIT}
             )
-        return FakeResponse(404, {})
+        resp.raise_for_status()
+        payload = resp.json()
+        sid = payload.get("session_id")
+        if sid and self.session_id and sid != self.session_id:
+            # Session đổi ngay giữa hai lệnh gọi: để vòng sau xử lý từ đầu.
+            self.session_id = None
+            return []
+        return payload.get("events", [])
 
+    async def _poll_with_client(self, client: Any) -> int:
+        live = await self._get(client, "/live")
+        live.raise_for_status()
+        info = live.json()
+        sid = info.get("session_id")
+        current_seq = info.get("current_sequence")
 
-def make(sim, **kw):
-    buf = StationObservationBuffer(max_len_per_station=72)
-    cons = ObservationConsumer("http://x", buf, client=sim, backfill_events=kw.pop("backfill_events", 30), **kw)
-    return buf, cons
+        if sid != self.session_id:
+            # Session mới (hoặc lần đầu): xoá sạch và backfill.
+            self._reset_stream(reason="new_session")
+            self.session_id = sid
+            self.cycle = None
 
+        if self.last_sequence is not None:
+            after = self.last_sequence
+        elif current_seq is not None:
+            after = max(int(current_seq) - self.backfill_events, -1)
+        else:
+            after = -1
 
-def run(coro):
-    return asyncio.run(coro)
+        ingested = 0
+        # Có thể còn nhiều hơn 500 sự kiện mới: lặp tới khi hết.
+        for _ in range(20):
+            events = await self._fetch_events(client, after)
+            if not events:
+                break
+            events.sort(key=lambda e: e.get("sequence", 0))
+            for ev in events:
+                ingested += self._ingest_event(ev)
+            after = self.last_sequence if self.last_sequence is not None else after
+            if len(events) < EVENTS_LIMIT:
+                break
 
+        self.connected = True
+        self.last_poll_at = datetime.now(timezone.utc)
+        self.last_error = None
+        return ingested
 
-def test_initial_backfill_attaches_source_datetime():
-    sim = FakeSimulator(current_sequence=100)
-    buf, cons = make(sim)
-    n = run(cons.poll_once())
-    assert cons.last_error is None and cons.connected
-    assert n == 30 * len(STATIONS)  # after = 100-30 -> sequences 71..100
-    df = buf.get_station_dataframe("Changping")
-    assert len(df) == 30
-    assert df["source_datetime"].is_monotonic_increasing
-    assert cons.session_id == "sess-A" and cons.last_sequence == 100
+    async def poll_once(self) -> int:
+        try:
+            if self._client is not None:
+                return await self._poll_with_client(self._client)
+            import httpx  # import trễ để module vẫn import được khi test không có httpx
 
+            async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
+                return await self._poll_with_client(client)
+        except Exception as exc:  # noqa: BLE001
+            self.connected = False
+            self.last_error = f"{type(exc).__name__}: {exc}"
+            return 0
 
-def test_new_events_are_not_missed_and_not_duplicated():
-    sim = FakeSimulator(current_sequence=100)
-    buf, cons = make(sim)
-    run(cons.poll_once())
-    sim.current_sequence = 105  # 5 giờ mới trong lúc chờ: phải lấy đủ cả 5
-    n = run(cons.poll_once())
-    assert n == 5 * len(STATIONS)
-    assert buf.count("Dingling") == 35
-    assert run(cons.poll_once()) == 0  # không có gì mới, không trùng
-    assert buf.count("Dingling") == 35
+    # ---------- vòng lặp nền ----------
+    async def _run_loop(self) -> None:
+        backoff = 1.0
+        while not self._stop_event.is_set():
+            await self.poll_once()
+            # Lỗi thì lùi dần (tối đa 30 giây), thành công thì về nhịp bình thường.
+            if self.connected:
+                backoff = 1.0
+                wait = self.poll_interval_seconds
+            else:
+                wait = min(backoff, 30.0)
+                backoff = min(backoff * 2, 30.0)
+            try:
+                await asyncio.wait_for(self._stop_event.wait(), timeout=wait)
+            except asyncio.TimeoutError:
+                continue
 
+    def start(self) -> None:
+        if self._task is None or self._task.done():
+            self._stop_event.clear()
+            self._task = asyncio.create_task(self._run_loop())
 
-def test_410_falls_back_to_oldest_available():
-    sim = FakeSimulator(current_sequence=3123, retain=3)  # server chỉ còn 3121..3123
-    buf, cons = make(sim, backfill_events=72)
-    run(cons.poll_once())
-    assert cons.last_error is None
-    assert cons.last_sequence == 3123
-    assert buf.count("Aotizhongxin") == 3
-    assert any(c[0] == "/live/events" and c[1]["after_sequence"] == 3120 for c in sim.calls)
-
-
-def test_new_session_resets_buffer():
-    sim = FakeSimulator(current_sequence=100)
-    buf, cons = make(sim)
-    run(cons.poll_once())
-    sim.session_id, sim.current_sequence = "sess-B", 10
-    run(cons.poll_once())
-    assert cons.session_id == "sess-B"
-    assert cons.last_sequence == 10
-    # chỉ còn dữ liệu của session mới: sequence 0..10 (11 giờ)
-    assert buf.count("Changping") == 11
-
-
-def test_new_cycle_clears_old_replay_data():
-    sim = FakeSimulator(current_sequence=100)
-    buf, cons = make(sim)
-    run(cons.poll_once())
-    sim.cycle, sim.current_sequence = 1, 101  # replay quay lại đầu: thời gian nhảy ngược
-    # sự kiện 101 mang cycle=1 nhưng có source_datetime của chu kỳ mới
-    sim._event_orig = sim._event
-    sim._event = lambda seq: {**sim._event_orig(0), "sequence": seq, "cycle": 1}
-    run(cons.poll_once())
-    assert buf.count("Changping") == 1
-
-
-def test_error_is_reported_not_silent():
-    class Broken:
-        async def get(self, url, params=None):
-            raise ConnectionError("boom")
-
-    buf = StationObservationBuffer()
-    cons = ObservationConsumer("http://x", buf, client=Broken())
-    assert run(cons.poll_once()) == 0
-    assert not cons.connected and "boom" in cons.last_error
+    async def stop(self) -> None:
+        self._stop_event.set()
+        if self._task is not None:
+            await self._task
+            self._task = None
