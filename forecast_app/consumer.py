@@ -4,7 +4,6 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 
 from forecast_app.buffer import StationObservationBuffer
-from forecast_app.consumer import ObservationConsumer
 
 STATIONS = ["Aotizhongxin", "Changping", "Dingling"]
 TZ8 = timezone(timedelta(hours=8))
