@@ -1,0 +1,100 @@
+{
+  "best_model": "stacking_ensemble",
+  "num_features": 62,
+  "train_rows": 288258,
+  "val_rows": 61783,
+  "test_rows": 61976,
+  "test_range": [
+    "2016-07-24 06:00:00",
+    "2017-02-28 22:00:00"
+  ],
+  "validation_by_model": {
+    "random_forest": {
+      "mae": 9.698,
+      "rmse": 19.7658,
+      "r2": 0.9416
+    },
+    "voting_ensemble": {
+      "mae": 9.4867,
+      "rmse": 19.1906,
+      "r2": 0.945
+    },
+    "stacking_ensemble": {
+      "mae": 9.5045,
+      "rmse": 19.0815,
+      "r2": 0.9456
+    }
+  },
+  "test_overall": {
+    "mae": 9.8616,
+    "rmse": 19.5162,
+    "r2": 0.9556
+  },
+  "test_baseline_lag1": {
+    "mae": 10.8334,
+    "rmse": 21.6409,
+    "r2": 0.9454
+  },
+  "test_by_station": {
+    "Aotizhongxin": {
+      "mae": 9.9976,
+      "rmse": 18.5239,
+      "r2": 0.9606
+    },
+    "Changping": {
+      "mae": 9.9609,
+      "rmse": 18.673,
+      "r2": 0.9465
+    },
+    "Dingling": {
+      "mae": 8.5201,
+      "rmse": 17.1603,
+      "r2": 0.9449
+    },
+    "Dongsi": {
+      "mae": 10.9017,
+      "rmse": 21.5382,
+      "r2": 0.9558
+    },
+    "Guanyuan": {
+      "mae": 10.644,
+      "rmse": 20.2936,
+      "r2": 0.9534
+    },
+    "Gucheng": {
+      "mae": 10.1826,
+      "rmse": 20.5444,
+      "r2": 0.9581
+    },
+    "Huairou": {
+      "mae": 8.2091,
+      "rmse": 18.1086,
+      "r2": 0.944
+    },
+    "Nongzhanguan": {
+      "mae": 10.1299,
+      "rmse": 19.5552,
+      "r2": 0.9606
+    },
+    "Shunyi": {
+      "mae": 9.6614,
+      "rmse": 19.1072,
+      "r2": 0.9568
+    },
+    "Tiantan": {
+      "mae": 10.0731,
+      "rmse": 18.1882,
+      "r2": 0.9626
+    },
+    "Wanliu": {
+      "mae": 9.3108,
+      "rmse": 18.3537,
+      "r2": 0.9593
+    },
+    "Wanshouxigong": {
+      "mae": 10.7388,
+      "rmse": 23.3112,
+      "r2": 0.9488
+    }
+  }
+}

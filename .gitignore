@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+debug.log
+api_mau.txt
+events_mau.txt
+*.zip
+data/
+model_backup.joblib

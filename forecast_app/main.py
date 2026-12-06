@@ -1,0 +1,295 @@
+# File: forecast_app/main.py
+import asyncio
+import json
+import logging
+import warnings
+warnings.filterwarnings("ignore", category=UserWarning, module=r"sklearn\.utils\.parallel")
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+from forecast_app.buffer import StationObservationBuffer
+from forecast_app.config import settings
+from forecast_app.consumer import ObservationConsumer
+from forecast_app.predictor import AirQualityPredictor, WarmingUpError
+from forecast_app.state import ForecastTracker
+from forecast_app.schemas import (
+    ForecastRecord,
+    ForecastResponse,
+    ForecastsLatestResponse,
+    HealthResponse,
+    ObservationInput,
+)
+
+buffer = StationObservationBuffer(max_len_per_station=settings.max_history_per_station)
+predictor = AirQualityPredictor(
+    model_path=settings.model_path,
+    feature_columns_path=settings.feature_columns_path,
+    metrics_path=settings.metrics_path,
+    min_history=settings.min_history_hours,
+    model_version=settings.model_version,
+)
+consumer = ObservationConsumer(
+    base_url=settings.observation_http_url,
+    buffer=buffer,
+    poll_interval_seconds=settings.poll_interval_seconds,
+    timeout_seconds=settings.request_timeout_seconds,
+    api_prefix=settings.observation_api_prefix,
+    backfill_events=settings.backfill_events,
+)
+tracker = ForecastTracker()
+_last_forecast_at: datetime | None = None
+BASE_DIR = Path(__file__).resolve().parent
+log = logging.getLogger("forecast_app")
+
+
+def _refresh_tracker() -> None:
+    """Dự báo cho mọi trạm đã đủ dữ liệu, ghi lại, rồi chấm các dự báo cũ đã có quan trắc thật."""
+    tracker.sync_key((consumer.session_id, consumer.cycle))
+    for st in buffer.list_stations():
+        try:
+            r = predictor.predict_station(station=st, buffer=buffer)
+        except (WarmingUpError, KeyError):
+            continue
+        tracker.record(st, r["forecast_for_time"], r["predicted_pm25_t1"], r["current_pm25"])
+    tracker.evaluate(buffer)
+
+
+async def _tracker_loop(stop: asyncio.Event) -> None:
+    while not stop.is_set():
+        if predictor.is_loaded:
+            try:
+                await asyncio.to_thread(_refresh_tracker)  # không chặn event loop
+            except Exception:  # noqa: BLE001
+                log.exception("tracker loop error")
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=settings.tracker_interval_seconds)
+        except asyncio.TimeoutError:
+            pass
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    try:
+        predictor.load()
+    except FileNotFoundError:
+        # Cho phép app khởi động để kiểm tra /health, nhưng /forecast sẽ báo rõ nếu thiếu model
+        pass
+    consumer.start()
+    stop_event = asyncio.Event()
+    tracker_task = asyncio.create_task(_tracker_loop(stop_event))
+    yield
+    stop_event.set()
+    await tracker_task
+    await consumer.stop()
+
+
+app = FastAPI(title=settings.app_name, version=settings.app_version, lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
+templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+
+
+@app.get("/", include_in_schema=False)
+def dashboard(request: Request):
+    return templates.TemplateResponse(request=request, name="dashboard.html")
+
+
+# ---------- helpers ----------
+def _data_status(stats: dict[str, int]) -> str:
+    if not consumer.connected and stats["tracked_stations"] == 0:
+        return "disconnected" if consumer.last_error else "no_data"
+    if stats["buffer_ready_stations"] == 0:
+        return "warming_up"
+    return "ready"
+
+
+def _to_record(result: dict[str, Any]) -> ForecastRecord:
+    return ForecastRecord(
+        station=result["station"],
+        observation_time=result["observation_time"],
+        forecast_time=result["forecast_for_time"],
+        observed_pm25=result["current_pm25"],
+        predicted_pm25=result["predicted_pm25_t1"],
+        aqi_category=result["aqi_category"],
+        horizon_hours=1,
+        model_version=settings.model_version,
+        source_session_id=consumer.session_id,
+        source_sequence=consumer.last_sequence,
+    )
+
+
+# ---------- health / status ----------
+@app.get("/health", response_model=HealthResponse)
+def health() -> HealthResponse:
+    stats = buffer.stats(settings.min_history_hours)
+    return HealthResponse(
+        status="ok",
+        data_status=_data_status(stats),
+        model_loaded=predictor.is_loaded,
+        model_name=predictor.model_name if predictor.is_loaded else None,
+        consumer_connected=consumer.connected,
+        source_session_id=consumer.session_id,
+        last_sequence=consumer.last_sequence,
+        tracked_stations=stats["tracked_stations"],
+        total_buffered_observations=stats["total_buffered_observations"],
+        buffer_ready_stations=stats["buffer_ready_stations"],
+        latest_forecast_at=_last_forecast_at,
+        last_poll_at=consumer.last_poll_at,
+        last_error=consumer.last_error,
+        metrics_summary=predictor.metrics_summary,
+    )
+
+
+@app.get("/api/v1/status")
+def status() -> dict[str, Any]:
+    stats = buffer.stats(settings.min_history_hours)
+    return {
+        "data_status": _data_status(stats),
+        "source_session_id": consumer.session_id,
+        "last_sequence": consumer.last_sequence,
+        "last_source_datetime": consumer.last_source_datetime,
+        "cycle": consumer.cycle,
+        "consumer_connected": consumer.connected,
+        "total_events_received": consumer.total_events,
+        "last_poll_at": consumer.last_poll_at,
+        "last_error": consumer.last_error,
+        "min_history_hours": settings.min_history_hours,
+        **stats,
+    }
+
+
+@app.get("/api/v1/model")
+def model_info() -> dict[str, Any]:
+    metrics: dict[str, Any] | None = None
+    if settings.metrics_path.exists():
+        metrics = json.loads(settings.metrics_path.read_text(encoding="utf-8"))
+    return {
+        "model_version": settings.model_version,
+        "model_loaded": predictor.is_loaded,
+        "model_name": predictor.model_name if predictor.is_loaded else None,
+        "horizon_hours": 1,
+        "metrics": metrics,
+    }
+
+
+# ---------- observations ----------
+@app.get("/stations")
+def list_stations() -> dict[str, list[str]]:
+    return {"stations": buffer.list_stations()}
+
+
+@app.get("/api/v1/observations/latest")
+def latest_observations() -> dict[str, Any]:
+    items = []
+    for st in buffer.list_stations():
+        df = buffer.get_station_dataframe(st)
+        if df.empty:
+            continue
+        row = df.iloc[-1].to_dict()
+        row = {k: (None if v != v else v) for k, v in row.items()}  # NaN -> None
+        row["source_datetime"] = df["source_datetime"].iloc[-1].isoformat()
+        row["history_points"] = int(len(df))
+        items.append(row)
+    return {"count": len(items), "observations": items}
+
+
+@app.get("/api/v1/observations/{station}")
+def station_history(station: str, limit: int = 72) -> dict[str, Any]:
+    df = buffer.get_station_dataframe(station)
+    if df.empty:
+        raise HTTPException(status_code=404, detail=f"Chưa có dữ liệu cho trạm '{station}'.")
+    df = df.tail(max(1, min(limit, 500)))
+    points = [
+        {
+            "source_datetime": r["source_datetime"].isoformat(),
+            "pm25": None if r.get("pm25") != r.get("pm25") else r.get("pm25"),
+        }
+        for r in df.to_dict("records")
+    ]
+    return {"station": station, "count": len(points), "points": points}
+
+
+@app.post("/observations")
+def ingest_observation(obs: ObservationInput) -> dict[str, str]:
+    buffer.add_observation(obs.model_dump())
+    return {"status": "accepted", "station": obs.station}
+
+
+@app.post("/observations/poll-now")
+async def poll_now() -> dict[str, int | str | None]:
+    ingested = await consumer.poll_once()
+    return {
+        "status": "polled",
+        "ingested_records": ingested,
+        "last_error": consumer.last_error,
+    }
+
+
+# ---------- sai số dự báo ----------
+@app.get("/api/v1/errors")
+def forecast_errors(station: str | None = None, limit: int = 48) -> dict[str, Any]:
+    """Sai số giữa dự báo đã phát và quan trắc thật của giờ đó (đo trên luồng realtime)."""
+    return {"summary": tracker.summary(), "recent": tracker.recent(station, limit)}
+
+
+# ---------- forecasts ----------
+@app.get("/api/v1/forecasts/latest", response_model=ForecastsLatestResponse)
+def latest_forecasts() -> ForecastsLatestResponse:
+    global _last_forecast_at
+    stations = buffer.list_stations()
+    records: list[ForecastRecord] = []
+    warming: dict[str, str] = {}
+
+    for st in stations:
+        try:
+            records.append(_to_record(predictor.predict_station(station=st, buffer=buffer)))
+        except WarmingUpError as exc:
+            warming[st] = f"{exc.have}/{exc.need}"
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    now = datetime.now(timezone.utc)
+    if records:
+        _last_forecast_at = now
+        status_text = "ready" if not warming else "warming_up"
+    else:
+        status_text = "warming_up" if stations else "no_data"
+    return ForecastsLatestResponse(
+        generated_at=now,
+        status=status_text,
+        count=len(records),
+        warming_up_stations=warming,
+        forecasts=records,
+    )
+
+
+@app.get("/api/v1/forecasts/{station}", response_model=ForecastRecord)
+def station_forecast(station: str) -> ForecastRecord:
+    try:
+        return _to_record(predictor.predict_station(station=station, buffer=buffer))
+    except WarmingUpError as exc:
+        raise HTTPException(status_code=425, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/forecast/{station}", response_model=ForecastResponse)
+def get_forecast(station: str) -> ForecastResponse:
+    """Endpoint cũ, giữ lại để tương thích."""
+    try:
+        result = predictor.predict_station(station=station, buffer=buffer)
+        return ForecastResponse(**result)
+    except WarmingUpError as exc:
+        raise HTTPException(status_code=425, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
