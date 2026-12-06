@@ -3,89 +3,134 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Dự báo chất lượng không khí Bắc Kinh</title>
+  <meta name="color-scheme" content="dark">
+  <title>Dự báo PM2.5 Bắc Kinh</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/styles.css">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
   <script src="/static/dashboard.js" defer></script>
 </head>
 <body>
   <header class="topbar">
-    <div>
-      <h1>Dự báo PM2.5 realtime</h1>
-      <p class="sub">12 trạm quan trắc Bắc Kinh · dự báo 1 giờ tới</p>
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 36 36" aria-hidden="true">
+        <rect x="2"  y="22" width="4" height="12" rx="1.5" style="fill:var(--c-good)"/>
+        <rect x="8"  y="18" width="4" height="16" rx="1.5" style="fill:var(--c-moderate)"/>
+        <rect x="14" y="14" width="4" height="20" rx="1.5" style="fill:var(--c-usg)"/>
+        <rect x="20" y="9"  width="4" height="25" rx="1.5" style="fill:var(--c-unhealthy)"/>
+        <rect x="26" y="5"  width="4" height="29" rx="1.5" style="fill:var(--c-very)"/>
+        <rect x="32" y="1"  width="3" height="33" rx="1.5" style="fill:var(--c-haz)"/>
+      </svg>
+      <div>
+        <h1>Dự báo PM2.5 Bắc Kinh</h1>
+        <p class="sub">Dự báo 1 giờ tới cho 12 trạm quan trắc</p>
+      </div>
     </div>
     <div class="status">
       <span id="statusPill" class="pill pill-wait">Đang kết nối…</span>
-      <span id="statusMeta" class="meta">--</span>
+      <span id="statusMeta" class="meta chips"></span>
     </div>
   </header>
 
-  <div id="banner" class="banner" hidden></div>
+  <div id="banner" class="banner" role="status" hidden></div>
 
   <main>
-    <section class="controls">
-      <label for="stationSelect">Trạm</label>
-      <select id="stationSelect"></select>
-      <span id="obsTime" class="meta"></span>
-    </section>
+    <div class="top">
+      <section id="hero" class="hero" aria-labelledby="heroTitle">
+        <div class="hero-head">
+          <label class="picker">
+            <span>Trạm</span>
+            <select id="stationSelect"></select>
+          </label>
+          <span id="obsTime" class="meta"></span>
+        </div>
 
-    <section class="kpis">
-      <article class="card kpi">
-        <h2>PM2.5 quan trắc</h2>
-        <strong id="observedPm25">--</strong><small>µg/m³</small>
-      </article>
-      <article class="card kpi">
-        <h2>Dự báo giờ tới</h2>
-        <strong id="predictedPm25">--</strong><small>µg/m³</small>
-      </article>
-      <article class="card kpi">
-        <h2>Mức chất lượng</h2>
-        <strong id="aqiCategory" class="aqi">--</strong>
-      </article>
-      <article class="card kpi">
-        <h2>Sai số MAE (realtime)</h2>
-        <strong id="liveMae">--</strong><small id="liveMaeNote"></small>
-      </article>
-    </section>
+        <div class="forecast">
+          <h2 id="heroTitle">Dự báo giờ tới</h2>
+          <div class="big"><strong id="predictedPm25">--</strong><small>µg/m³</small></div>
+          <div class="verdict">
+            <span id="aqiCategory" class="aqi">--</span>
+            <span id="deltaChip" class="delta" hidden></span>
+          </div>
+        </div>
 
-    <section class="card">
-      <h2>Diễn biến PM2.5 của trạm</h2>
-      <div class="chart-wrap"><canvas id="forecastChart"></canvas></div>
-      <p class="legend-note">Đường liền: quan trắc. Đường đứt: dự báo giờ tới. Chấm cam: các dự báo trước đó, để so với thực tế.</p>
-    </section>
-
-    <div class="grid2">
-      <section class="card">
-        <h2>So sánh các trạm</h2>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Trạm</th><th>Quan trắc</th><th>Dự báo</th><th>Mức</th></tr></thead>
-            <tbody id="forecastTable"></tbody>
-          </table>
+        <div class="scale" role="img" aria-label="Thang chất lượng không khí PM2.5">
+          <span id="tagNow" class="tag tag-now" hidden>Hiện tại <b id="tagNowVal"></b></span>
+          <div class="scale-bar">
+            <span class="seg" style="--c:var(--c-good)"><em>Tốt</em></span>
+            <span class="seg" style="--c:var(--c-moderate)"><em>Trung bình</em></span>
+            <span class="seg" style="--c:var(--c-usg)"><em>Nhạy cảm</em></span>
+            <span class="seg" style="--c:var(--c-unhealthy)"><em>Không tốt</em></span>
+            <span class="seg" style="--c:var(--c-very)"><em>Rất không tốt</em></span>
+            <span class="seg" style="--c:var(--c-haz)"><em>Nguy hại</em></span>
+            <i id="pinNow" class="pin pin-now" hidden></i>
+            <i id="pinNext" class="pin pin-next" hidden></i>
+          </div>
+          <span id="tagNext" class="tag tag-next" hidden>Giờ tới <b id="tagNextVal"></b></span>
         </div>
       </section>
 
-      <section class="card">
-        <h2>Chất lượng mô hình</h2>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th></th><th>MAE</th><th>RMSE</th><th>R²</th></tr></thead>
-            <tbody id="modelTable"></tbody>
-          </table>
-        </div>
-        <p id="modelMeta" class="meta"></p>
-        <h3>Sai số trên luồng realtime</h3>
+      <div class="stats">
+        <article class="stat">
+          <h2>PM2.5 quan trắc</h2>
+          <div class="stat-val"><strong id="observedPm25">--</strong><small>µg/m³</small></div>
+          <p class="meta">Giá trị đo được ở giờ gần nhất</p>
+        </article>
+        <article class="stat">
+          <h2>Sai số thực tế (MAE)</h2>
+          <div class="stat-val"><strong id="liveMae">--</strong><small id="liveMaeNote"></small></div>
+          <p class="meta">So dự báo cũ với số đo thật khi giờ đó tới</p>
+        </article>
+        <article class="stat">
+          <h2>Tốt hơn baseline</h2>
+          <div class="stat-val"><strong id="gainValue">--</strong></div>
+          <p id="gainNote" class="meta">MAE trên tập test</p>
+        </article>
+      </div>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Diễn biến PM2.5 của trạm</h2>
+        <ul class="legend">
+          <li><i class="sw sw-obs"></i>Quan trắc</li>
+          <li><i class="sw sw-fc"></i>Dự báo giờ tới</li>
+          <li><i class="sw sw-past"></i>Dự báo trước đó</li>
+        </ul>
+      </div>
+      <div id="chart" class="chart"></div>
+      <p class="note">Các dải màu nền là mức chất lượng không khí. Vạch nối chấm dự báo với đường quan trắc cho thấy dự báo đã lệch bao nhiêu.</p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Các trạm</h2>
+        <p class="meta">Chọn một trạm để xem chi tiết</p>
+      </div>
+      <div id="stationGrid" class="tiles"></div>
+    </section>
+
+    <div class="cols">
+      <section class="panel">
+        <div class="panel-head"><h2>Chất lượng mô hình</h2></div>
+        <div id="modelBars" class="bars"></div>
+        <div id="modelMeta" class="meta chips"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>Sai số trên luồng realtime</h2></div>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Trạm</th><th>Số mẫu</th><th>MAE</th><th>Lệch TB</th></tr></thead>
             <tbody id="errorTable"></tbody>
           </table>
         </div>
-        <p class="legend-note">Lệch TB = thực tế − dự báo. Số dương nghĩa là mô hình đang dự báo thấp hơn thực tế.</p>
+        <p class="note">Lệch TB = thực tế − dự báo. Số dương nghĩa là mô hình đang dự báo thấp hơn thực tế.</p>
       </section>
     </div>
   </main>
 
-  <footer class="meta">Dữ liệu từ beijing-observation-simulator · làm mới mỗi 5 giây</footer>
+  <footer>Dữ liệu từ beijing-observation-simulator, làm mới mỗi 5 giây.</footer>
 </body>
 </html>
