@@ -33,6 +33,13 @@ class ForecastResponse(BaseModel):
     used_features_count: int
 
 
+class OutlookPoint(BaseModel):
+    horizon_hours: int
+    forecast_time: datetime
+    predicted_pm25: float
+    aqi_category: str
+
+
 class ForecastRecord(BaseModel):
     station: str
     observation_time: datetime
@@ -44,6 +51,8 @@ class ForecastRecord(BaseModel):
     model_version: str
     source_session_id: str | None = None
     source_sequence: int | None = None
+    # Dự báo xa hơn (3 giờ, 6 giờ). Rỗng nếu chưa có mô hình phụ.
+    outlook: list[OutlookPoint] = Field(default_factory=list)
 
 
 class ForecastsLatestResponse(BaseModel):

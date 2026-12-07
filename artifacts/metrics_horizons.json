@@ -1,0 +1,49 @@
+{
+  "features": 62,
+  "horizons": {
+    "3": {
+      "model": "HistGradientBoostingRegressor",
+      "validation": {
+        "mae": 18.7457,
+        "rmse": 36.5589,
+        "r2": 0.8001
+      },
+      "test": {
+        "mae": 20.7309,
+        "rmse": 39.2008,
+        "r2": 0.8214
+      },
+      "test_baseline_persistence": {
+        "mae": 22.905,
+        "rmse": 42.6817,
+        "r2": 0.7883
+      },
+      "mae_improvement_pct": 9.49,
+      "train_rows": 346762,
+      "test_rows": 61398,
+      "file": "model_h3.joblib"
+    },
+    "6": {
+      "model": "HistGradientBoostingRegressor",
+      "validation": {
+        "mae": 27.5171,
+        "rmse": 49.7734,
+        "r2": 0.6292
+      },
+      "test": {
+        "mae": 31.2217,
+        "rmse": 55.1837,
+        "r2": 0.6465
+      },
+      "test_baseline_persistence": {
+        "mae": 35.0814,
+        "rmse": 61.3841,
+        "r2": 0.5626
+      },
+      "mae_improvement_pct": 11.0,
+      "train_rows": 345835,
+      "test_rows": 61255,
+      "file": "model_h6.joblib"
+    }
+  }
+}

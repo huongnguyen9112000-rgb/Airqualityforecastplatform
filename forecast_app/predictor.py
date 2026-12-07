@@ -36,12 +36,16 @@ class AirQualityPredictor:
         metrics_path: Path | None = None,
         min_history: int = 25,
         model_version: str = "rf-ensemble-v1",
+        horizon_model_paths: dict[int, Path] | None = None,
     ) -> None:
         self.min_history = min_history
         self.model_version = model_version
         self.model_path = model_path
         self.feature_columns_path = feature_columns_path
         self.metrics_path = metrics_path
+        # Mô hình phụ cho 3 giờ, 6 giờ (không bắt buộc; thiếu file thì chỉ dự báo 1 giờ)
+        self.horizon_model_paths: dict[int, Path] = dict(horizon_model_paths or {})
+        self.horizon_models: dict[int, Any] = {}
 
         self.model: Any = None
         self.feature_columns: list[str] = []
@@ -70,6 +74,11 @@ class AirQualityPredictor:
         else:
             self.model_name = type(self.model).__name__
 
+        self.horizon_models = {}
+        for hours, path in sorted(self.horizon_model_paths.items()):
+            if Path(path).exists():
+                self.horizon_models[hours] = joblib.load(path)
+
     @property
     def is_loaded(self) -> bool:
         return self.model is not None and len(self.feature_columns) > 0
@@ -90,6 +99,19 @@ class AirQualityPredictor:
         obs_time = pd.to_datetime(df_station["source_datetime"].iloc[-1]).to_pydatetime()
         forecast_time = (pd.Timestamp(obs_time) + pd.Timedelta(hours=1)).to_pydatetime()
 
+        outlook = []
+        for hours, model in sorted(self.horizon_models.items()):
+            try:
+                value = max(0.0, round(float(model.predict(X_latest)[0]), 2))
+            except Exception:  # mô hình phụ lỗi không được làm hỏng dự báo 1 giờ
+                continue
+            outlook.append({
+                "horizon_hours": hours,
+                "forecast_time": (pd.Timestamp(obs_time) + pd.Timedelta(hours=hours)).to_pydatetime(),
+                "predicted_pm25": value,
+                "aqi_category": classify_pm25_aqi(value),
+            })
+
         latest_pm25_raw = df_station["pm25"].iloc[-1] if "pm25" in df_station.columns else None
         current_pm25 = None if pd.isna(latest_pm25_raw) else round(float(latest_pm25_raw), 2)
 
@@ -103,4 +125,5 @@ class AirQualityPredictor:
             "model_name": self.model_name,
             "history_points": int(len(df_station)),
             "used_features_count": int(len(self.feature_columns)),
+            "outlook": outlook,
         }

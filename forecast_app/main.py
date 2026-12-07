@@ -32,6 +32,10 @@ predictor = AirQualityPredictor(
     metrics_path=settings.metrics_path,
     min_history=settings.min_history_hours,
     model_version=settings.model_version,
+    horizon_model_paths={
+        3: settings.artifacts_dir / "model_h3.joblib",
+        6: settings.artifacts_dir / "model_h6.joblib",
+    },
 )
 consumer = ObservationConsumer(
     base_url=settings.observation_http_url,
@@ -119,6 +123,7 @@ def _to_record(result: dict[str, Any]) -> ForecastRecord:
         model_version=settings.model_version,
         source_session_id=consumer.session_id,
         source_sequence=consumer.last_sequence,
+        outlook=result.get("outlook", []),
     )
 
 
@@ -167,12 +172,18 @@ def model_info() -> dict[str, Any]:
     metrics: dict[str, Any] | None = None
     if settings.metrics_path.exists():
         metrics = json.loads(settings.metrics_path.read_text(encoding="utf-8"))
+    horizon_metrics: dict[str, Any] | None = None
+    hm_path = settings.artifacts_dir / "metrics_horizons.json"
+    if hm_path.exists():
+        horizon_metrics = json.loads(hm_path.read_text(encoding="utf-8")).get("horizons")
     return {
         "model_version": settings.model_version,
         "model_loaded": predictor.is_loaded,
         "model_name": predictor.model_name if predictor.is_loaded else None,
         "horizon_hours": 1,
         "metrics": metrics,
+        "extra_horizons": sorted(predictor.horizon_models),
+        "horizon_metrics": horizon_metrics,
     }
 
 

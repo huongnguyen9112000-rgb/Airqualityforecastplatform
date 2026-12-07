@@ -2,7 +2,7 @@
 """Đánh giá lại model đã lưu trên tập test (cùng cách chia thời gian như train_models.py).
 
 Chạy:  python -m training.evaluate
-In ra MAE / RMSE / R2 của baseline (pm25_lag_1) và model, theo từng trạm,
+In ra MAE / RMSE / R2 của baseline (PM2.5 hiện tại) và model, theo từng trạm,
 và ghi kết quả vào artifacts/evaluation.json.
 """
 import json
@@ -41,11 +41,11 @@ def main() -> None:
     model = joblib.load(ARTIFACTS_DIR / "model.joblib")
     features = json.loads((ARTIFACTS_DIR / "feature_columns.json").read_text(encoding="utf-8"))
     test = load_test_set()
-    test = test.dropna(subset=["pm25_lag_1"])  # baseline cần giá trị giờ trước
+    test = test.dropna(subset=["pm25"])  # baseline cần PM2.5 hiện tại
 
     y = test[TARGET_COL]
     pred = model.predict(test[features].astype("float32"))
-    baseline = test["pm25_lag_1"]
+    baseline = test["pm25"]  # giữ nguyên PM2.5 hiện tại
 
     result = {
         "test_rows": int(len(test)),
@@ -60,7 +60,7 @@ def main() -> None:
     for name, part in test.assign(_pred=pred).groupby("station"):
         result["by_station"][name] = {
             "model": metrics(part[TARGET_COL], part["_pred"]),
-            "baseline_lag1": metrics(part[TARGET_COL], part["pm25_lag_1"]),
+            "baseline_lag1": metrics(part[TARGET_COL], part["pm25"]),
         }
 
     out = ARTIFACTS_DIR / "evaluation.json"

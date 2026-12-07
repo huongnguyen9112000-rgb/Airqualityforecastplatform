@@ -269,3 +269,11 @@ details.about { padding: 0; }
   .picker.compact select { flex: 1; max-width: 62%; }
 }
 @media (prefers-reduced-motion: reduce) { .about summary::after { transition: none; } }
+
+/* ---------- dự báo 3 giờ, 6 giờ ---------- */
+.outlook { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.oc { --cat: var(--muted); min-width: 132px; display: flex; flex-direction: column; gap: 1px; padding: 9px 14px 10px; border: 1px solid var(--line); border-top: 3px solid var(--cat); border-radius: 12px; background: rgba(255, 255, 255, .025); }
+.oc-h { color: var(--muted); font-size: .76rem; }
+.oc-v { font-family: var(--font-num); font-size: 1.55rem; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.oc-l { color: var(--cat); font-size: .8rem; font-weight: 600; }
+.oc-e { color: var(--faint); font-size: .72rem; margin-top: 2px; }

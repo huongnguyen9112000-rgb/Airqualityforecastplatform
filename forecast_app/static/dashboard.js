@@ -191,6 +191,29 @@ function placeMarker(pin, tag, tagVal, value) {
   tagVal.textContent = fmt(value);
 }
 
+// ---------- dự báo xa hơn: 3 giờ, 6 giờ ----------
+function renderOutlook(f) {
+  const box = $("outlook");
+  const list = f && Array.isArray(f.outlook) ? f.outlook : [];
+  if (!list.length) { box.hidden = true; box.replaceChildren(); return; }
+  const hm = (modelInfo && modelInfo.horizon_metrics) || {};
+  box.replaceChildren(...list.map((o) => {
+    const lv = levelByApi(o.aqi_category);
+    const card = el("div", null, "oc");
+    card.style.setProperty("--cat", lv ? `var(${lv.color})` : "var(--muted)");
+    card.append(
+      el("span", `Sau ${o.horizon_hours} giờ`, "oc-h"),
+      el("strong", fmt(o.predicted_pm25), "oc-v"),
+      el("span", lv ? lv.label : o.aqi_category, "oc-l"),
+    );
+    const h = hm[String(o.horizon_hours)];
+    const mae = h && h.test && h.test.mae;
+    if (isNum(mae)) card.append(el("span", `sai số TB ≈ ${fmt(mae, 1)}`, "oc-e"));
+    return card;
+  }));
+  box.hidden = false;
+}
+
 function renderHero(fc, errors) {
   const f = fc.forecasts.find((x) => x.station === station) || null;
   const hero = $("hero");
@@ -216,6 +239,8 @@ function renderHero(fc, errors) {
   } else {
     chip.hidden = true;
   }
+
+  renderOutlook(f);
 
   const advice = $("advice");
   if (lv) {
