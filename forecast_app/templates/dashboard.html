@@ -28,50 +28,6 @@
       </div>
     </div>
     <div class="status">
-      <div class="menu-wrap">
-        <button type="button" id="toolsBtn" class="btn btn-tools" aria-haspopup="true" aria-expanded="false" aria-controls="toolsMenu">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>
-          Chức năng
-        </button>
-        <div id="toolsMenu" class="menu" role="menu" hidden>
-          <div class="menu-group">
-            <h3>Biểu đồ</h3>
-            <label class="picker compact">
-              <span>So sánh với</span>
-              <select id="compareSelect"><option value="">Không so sánh</option></select>
-            </label>
-          </div>
-          <div class="menu-group">
-            <h3>Danh sách trạm</h3>
-            <label class="picker compact">
-              <span>Sắp xếp</span>
-              <select id="sortSelect">
-                <option value="name">Theo tên</option>
-                <option value="high">PM2.5 dự báo cao nhất</option>
-                <option value="low">PM2.5 dự báo thấp nhất</option>
-                <option value="change">Thay đổi nhiều nhất</option>
-              </select>
-            </label>
-            <label class="picker compact">
-              <span>Mức</span>
-              <select id="levelFilter">
-                <option value="">Tất cả</option>
-                <option value="0">Tốt</option>
-                <option value="1">Trung bình</option>
-                <option value="2">Không tốt cho nhóm nhạy cảm</option>
-                <option value="3">Không tốt</option>
-                <option value="4">Rất không tốt</option>
-                <option value="5">Nguy hại</option>
-              </select>
-            </label>
-          </div>
-          <div class="menu-group">
-            <h3>Xuất dữ liệu</h3>
-            <button type="button" id="exportStations" class="btn">Tải CSV dự báo các trạm</button>
-            <button type="button" id="exportErrors" class="btn">Tải CSV sai số realtime</button>
-          </div>
-        </div>
-      </div>
       <span id="statusPill" class="pill pill-wait">Đang kết nối…</span>
       <span id="statusMeta" class="meta chips"></span>
       <span id="freshness" class="meta fresh" aria-live="off"></span>
@@ -81,22 +37,7 @@
   <div id="banner" class="banner" role="status" hidden></div>
 
   <main>
-    <section class="intro" aria-labelledby="introTitle">
-      <p class="eyebrow">Dự án 3 · Dự báo chất lượng không khí</p>
-      <h2 id="introTitle">Một giờ nữa, không khí Bắc Kinh sẽ ra sao?</h2>
-      <p class="lead">Hệ thống nhận số liệu quan trắc trực tiếp từ 12 trạm, dùng mô hình học máy để dự báo nồng độ bụi mịn PM2.5 của giờ kế tiếp, rồi đối chiếu với số đo thật khi giờ đó tới để biết mình đoán đúng đến đâu.</p>
-      <ul class="facts">
-        <li><strong>12</strong><span>trạm quan trắc</span></li>
-        <li><strong>1 giờ</strong><span>dự báo trước</span></li>
-        <li><strong>Realtime</strong><span>cập nhật mỗi vài giây</span></li>
-      </ul>
-      <div class="intro-actions">
-        <a href="#forecast" class="btn btn-primary">Xem dự báo</a>
-        <a href="#about" class="btn" id="introAbout">Cách hoạt động</a>
-      </div>
-    </section>
-
-    <div class="top" id="forecast">
+    <div class="top">
       <section id="hero" class="hero" aria-labelledby="heroTitle">
         <div class="hero-head">
           <label class="picker">
@@ -158,6 +99,10 @@
     <section class="panel">
       <div class="panel-head">
         <h2>Diễn biến PM2.5 của trạm</h2>
+        <label class="picker compact">
+          <span>So sánh với</span>
+          <select id="compareSelect"><option value="">Không so sánh</option></select>
+        </label>
       </div>
       <ul class="legend">
         <li><i class="sw sw-obs"></i>Quan trắc</li>
@@ -172,6 +117,30 @@
     <section class="panel">
       <div class="panel-head">
         <h2>Các trạm</h2>
+        <div class="tools">
+          <label class="picker compact">
+            <span>Sắp xếp</span>
+            <select id="sortSelect">
+              <option value="name">Theo tên</option>
+              <option value="high">PM2.5 dự báo cao nhất</option>
+              <option value="low">PM2.5 dự báo thấp nhất</option>
+              <option value="change">Thay đổi nhiều nhất</option>
+            </select>
+          </label>
+          <label class="picker compact">
+            <span>Mức</span>
+            <select id="levelFilter">
+              <option value="">Tất cả</option>
+              <option value="0">Tốt</option>
+              <option value="1">Trung bình</option>
+              <option value="2">Không tốt cho nhóm nhạy cảm</option>
+              <option value="3">Không tốt</option>
+              <option value="4">Rất không tốt</option>
+              <option value="5">Nguy hại</option>
+            </select>
+          </label>
+          <button type="button" id="exportStations" class="btn">Tải CSV</button>
+        </div>
       </div>
       <p class="meta tiles-hint">Chọn một trạm để xem chi tiết ở phần trên.</p>
       <div id="stationGrid" class="tiles"></div>
@@ -187,6 +156,7 @@
       <section class="panel">
         <div class="panel-head">
           <h2>Sai số trên luồng realtime</h2>
+          <button type="button" id="exportErrors" class="btn">Tải CSV</button>
         </div>
         <div class="table-wrap">
           <table>
@@ -198,7 +168,7 @@
       </section>
     </div>
 
-    <details class="panel about" id="about">
+    <details class="panel about">
       <summary>Cách hoạt động</summary>
       <div class="about-grid">
         <section>
@@ -207,7 +177,7 @@
         </section>
         <section>
           <h3>Đặc trưng</h3>
-          <p>Từ chuỗi giờ trước đó, ứng dụng tạo ra 62 đặc trưng: PM2.5 ở các mốc 1, 2, 3, 6, 12 và 24 giờ trước, trung bình và độ biến động trượt, các chất ô nhiễm khác, thời tiết, và chu kỳ theo giờ, thứ, tháng.</p>
+          <p>Từ chuỗi giờ trước đó, ứng dụng tạo ra 50 đặc trưng: PM2.5 ở các mốc 1, 2, 3, 6, 12 và 24 giờ trước, trung bình và độ biến động trượt, các chất ô nhiễm khác, thời tiết, và chu kỳ theo giờ, thứ, tháng.</p>
         </section>
         <section>
           <h3>Mô hình</h3>
