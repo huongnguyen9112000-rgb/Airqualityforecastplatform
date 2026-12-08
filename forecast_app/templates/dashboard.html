@@ -9,7 +9,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/extras.css">
   <script src="/static/dashboard.js" defer></script>
+  <script src="/static/extras.js" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -34,10 +36,102 @@
     </div>
   </header>
 
+  <nav class="subnav" aria-label="Các phần của trang">
+    <a href="#intro" class="on">Tổng quan</a>
+    <a href="#forecast">Dự báo</a>
+    <a href="#scenario">Mô phỏng</a>
+    <a href="#model">Mô hình</a>
+    <a href="#about">Cách hoạt động</a>
+  </nav>
+
   <div id="banner" class="banner" role="status" hidden></div>
 
   <main>
-    <div class="top">
+    <section id="intro" class="intro" aria-labelledby="introTitle">
+      <div class="intro-copy">
+        <p class="intro-eyebrow rise" style="--i:0">Dự án 3 · Dự báo PM2.5 realtime</p>
+        <h2 id="introTitle">
+          <span class="rise" style="--i:1">Chất lượng không khí Bắc Kinh</span>
+          <span class="grad rise" style="--i:2">dự báo trước 1, 3 và 6 giờ.</span>
+        </h2>
+        <p class="intro-lead rise" style="--i:3">Số liệu từ 12 trạm quan trắc Bắc Kinh được nạp liên tục. Mô hình học máy dự báo PM2.5 trước 1, 3 và 6 giờ, rồi đối chiếu với số đo thật để biết mình đoán đúng đến đâu.</p>
+        <div class="intro-cta rise" style="--i:4">
+          <a class="btn-solid" href="#forecast">Xem dự báo</a>
+          <a class="btn-ghost" href="#scenario">Thử mô phỏng</a>
+        </div>
+        <div id="introLive" class="intro-live rise" style="--i:5" aria-live="off"></div>
+      </div>
+      <figure class="sky-wrap rise" style="--i:2">
+        <svg id="sky" class="sky" viewBox="0 0 360 320" role="img" aria-label="Mặt trời lấp ló sau đám mây, mây dày lên khi bụi mịn tăng">
+          <defs>
+            <radialGradient id="sunCore" cx="50%" cy="42%" r="60%">
+              <stop offset="0" stop-color="#fff4b8"/><stop offset=".55" stop-color="#ffc857"/><stop offset="1" stop-color="#f29e4c"/>
+            </radialGradient>
+            <radialGradient id="sunGlow">
+              <stop offset="0" stop-color="#ffd36a" stop-opacity=".5"/><stop offset="1" stop-color="#ffd36a" stop-opacity="0"/>
+            </radialGradient>
+            <linearGradient id="cloudG" gradientUnits="userSpaceOnUse" x1="0" y1="146" x2="0" y2="280">
+              <stop class="c-top" offset="0"/><stop class="c-bot" offset="1"/>
+            </linearGradient>
+            <filter id="soft" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="10"/></filter>
+          </defs>
+
+          <g class="sun-move">
+            <g transform="translate(244 146)">
+              <g class="sun-body">
+                <circle r="118" fill="url(#sunGlow)"/>
+                <g class="rays" fill="#ffd36a" opacity=".9">
+            <rect x="-3.5" y="-84" width="7" height="20" rx="3.5" transform="rotate(0)"/>
+            <rect x="-3.5" y="-84" width="7" height="20" rx="3.5" transform="rotate(30)"/>
+            <rect x="-3.5" y="-84" width="7" height="20" rx="3.5" transform="rotate(60)"/>
+            <rect x="-3.5" y="-84" width="7" height="20" rx="3.5" transform="rotate(90)"/>
+            <rect x="-3.5" y="-84" width="7" height="20" rx="3.5" transform="rotate(120)"/>
+            <rect x="-3.5" y="-84" width="7" height="20" rx="3.5" transform="rotate(150)"/>
+            <rect x="-3.5" y="-84" width="7" height="20" rx="3.5" transform="rotate(180)"/>
+            <rect x="-3.5" y="-84" width="7" height="20" rx="3.5" transform="rotate(210)"/>
+            <rect x="-3.5" y="-84" width="7" height="20" rx="3.5" transform="rotate(240)"/>
+            <rect x="-3.5" y="-84" width="7" height="20" rx="3.5" transform="rotate(270)"/>
+            <rect x="-3.5" y="-84" width="7" height="20" rx="3.5" transform="rotate(300)"/>
+            <rect x="-3.5" y="-84" width="7" height="20" rx="3.5" transform="rotate(330)"/>
+                </g>
+                <circle r="46" fill="url(#sunCore)"/>
+              </g>
+            </g>
+          </g>
+
+          <g class="cloud-s2" fill="url(#cloudG)" opacity=".85" transform="translate(-6 -78) scale(.62)">
+            <circle cx="70" cy="250" r="26"/><circle cx="104" cy="234" r="36"/><circle cx="148" cy="250" r="28"/>
+            <rect x="46" y="250" width="124" height="28" rx="14"/>
+          </g>
+
+          <g class="cloud-main" fill="url(#cloudG)">
+            <circle cx="120" cy="236" r="40"/><circle cx="172" cy="204" r="56"/>
+            <circle cx="236" cy="220" r="46"/><circle cx="282" cy="242" r="32"/>
+            <rect x="82" y="236" width="232" height="44" rx="22"/>
+          </g>
+
+          <g class="cloud-s1" fill="url(#cloudG)" opacity=".92" transform="translate(-4 38) scale(.8)">
+            <circle cx="60" cy="236" r="26"/><circle cx="96" cy="218" r="38"/><circle cx="142" cy="236" r="28"/>
+            <rect x="34" y="238" width="132" height="30" rx="15"/>
+          </g>
+
+          <g class="smog" fill="var(--smog)" filter="url(#soft)">
+            <ellipse cx="180" cy="268" rx="176" ry="42"/>
+            <ellipse cx="206" cy="186" rx="130" ry="46"/>
+          </g>
+
+          <g class="dust">
+            <circle cx="70" cy="150" r="3"/><circle cx="110" cy="112" r="2.4"/><circle cx="150" cy="168" r="3.4"/>
+            <circle cx="206" cy="96" r="2.6"/><circle cx="288" cy="120" r="3"/><circle cx="318" cy="176" r="2.4"/>
+            <circle cx="40" cy="206" r="2.8"/><circle cx="332" cy="226" r="3.2"/><circle cx="96" cy="296" r="2.6"/>
+            <circle cx="250" cy="300" r="3"/><circle cx="170" cy="62" r="2.2"/><circle cx="300" cy="64" r="2.8"/>
+          </g>
+        </svg>
+        <figcaption id="skyCap" class="sky-cap">Đang lấy số liệu để vẽ bầu trời...</figcaption>
+      </figure>
+    </section>
+
+    <div class="top" id="forecast">
       <section id="hero" class="hero" aria-labelledby="heroTitle">
         <div class="hero-head">
           <label class="picker">
@@ -147,7 +241,47 @@
       <div id="stationGrid" class="tiles"></div>
     </section>
 
-    <div class="cols">
+    <section id="scenario" class="panel">
+      <div class="sc-head">
+        <h2>Mô phỏng kịch bản và dự đoán thủ công</h2>
+        <span class="meta">Trạm: <b id="scStation">--</b> (đổi trạm ở phần Dự báo phía trên)</span>
+      </div>
+      <p class="sc-sub">Số đo hiện tại của trạm được điền sẵn. Đổi một vài giá trị (hoặc nhập hoàn toàn số của bạn) để xem mô hình dự báo thay đổi thế nào. Kết quả tự cập nhật sau khi bạn dừng chỉnh.</p>
+      <div class="sc-grid">
+        <div>
+          <div class="presets" role="group" aria-label="Kịch bản nhanh">
+            <button type="button" class="preset" data-preset="wind">Gió mạnh hơn +3 m/s</button>
+            <button type="button" class="preset" data-preset="no2">NO₂ giảm 30%</button>
+            <button type="button" class="preset" data-preset="pm10">PM10 tăng 30%</button>
+            <button type="button" class="preset" data-preset="cold">Lạnh hơn 5 °C</button>
+            <button type="button" class="preset" data-preset="rain">Có mưa 2 mm</button>
+          </div>
+          <div id="scFields" class="fields"></div>
+          <div class="sc-actions">
+            <button type="button" id="scRun" class="sc-run">Dự đoán</button>
+            <button type="button" id="scReset" class="sc-reset">Đặt lại theo số đo hiện tại</button>
+          </div>
+          <p id="scMsg" class="sc-msg" role="status"></p>
+        </div>
+        <aside id="scResult" class="sc-result" aria-live="polite">
+          <h3>Kết quả dự báo</h3>
+          <p class="sc-msg" id="scEmpty">Đang chờ số đo của trạm...</p>
+          <div id="scResultBody" hidden>
+            <div class="sc-big"><strong id="scValue">--</strong><small>µg/m³ PM2.5, giờ tới</small></div>
+            <p id="scCat" class="sc-cat"></p>
+            <p id="scDelta" class="sc-delta"></p>
+            <table class="sc-table">
+              <thead><tr><th></th><th>Dự báo gốc</th><th>Kịch bản</th></tr></thead>
+              <tbody id="scTable"></tbody>
+            </table>
+            <p id="scAdvice" class="sc-advice"></p>
+          </div>
+          <p class="sc-note">Mô hình học từ quan hệ thống kê trong dữ liệu, không chứng minh quan hệ nhân quả: đây chỉ cho biết mô hình phản ứng ra sao. Các giá trị của những giờ trước (lag) được giữ nguyên.</p>
+        </aside>
+      </div>
+    </section>
+
+    <div class="cols" id="model">
       <section class="panel">
         <div class="panel-head"><h2>Chất lượng mô hình</h2></div>
         <div id="modelBars" class="bars"></div>
@@ -169,7 +303,7 @@
       </section>
     </div>
 
-    <details class="panel about">
+    <details class="panel about" id="about">
       <summary>Cách hoạt động</summary>
       <div class="about-grid">
         <section>

@@ -33,6 +33,11 @@ class ForecastResponse(BaseModel):
     used_features_count: int
 
 
+class ScenarioRequest(BaseModel):
+    station: str = Field(..., min_length=1)
+    values: dict[str, Any]
+
+
 class OutlookPoint(BaseModel):
     horizon_hours: int
     forecast_time: datetime

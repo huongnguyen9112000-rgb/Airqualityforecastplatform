@@ -1,0 +1,149 @@
+/* File: forecast_app/static/extras.css - phần mở đầu, thanh điều hướng, mô phỏng kịch bản */
+html { scroll-behavior: smooth; }
+section[id], div[id="forecast"], div[id="model"], details[id="about"] { scroll-margin-top: 70px; }
+
+/* ---------- thanh điều hướng ---------- */
+.subnav {
+  position: sticky; top: 0; z-index: 30;
+  display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none;
+  padding: 8px var(--gutter);
+  background: rgba(11, 17, 24, .82); backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+}
+.subnav::-webkit-scrollbar { display: none; }
+.subnav a {
+  flex: none; padding: 6px 14px; border-radius: 999px; font-size: .86rem; font-weight: 500;
+  color: var(--muted); text-decoration: none; border: 1px solid transparent;
+  transition: color .15s, background .15s;
+}
+.subnav a:hover { color: var(--text); background: rgba(255, 255, 255, .05); }
+.subnav a.on { color: var(--text); background: var(--surface-2); border-color: var(--line); }
+
+/* ---------- phần mở đầu ---------- */
+.intro {
+  position: relative; overflow: hidden; isolation: isolate;
+  display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, .75fr); align-items: center; gap: 24px;
+  min-height: 420px; padding: 44px 40px;
+  border: 1px solid var(--line); border-radius: 24px;
+  background:
+    radial-gradient(70% 90% at 82% 40%, rgba(60, 150, 210, .22), transparent 70%),
+    radial-gradient(50% 70% at 10% 100%, rgba(120, 90, 210, .16), transparent 70%),
+    linear-gradient(180deg, #0f1824, #0b121b);
+}
+.intro-eyebrow { color: var(--obs); font-size: .78rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; }
+.intro h2 {
+  font-family: var(--font-num); font-weight: 800; letter-spacing: -.025em; line-height: 1.06;
+  font-size: clamp(2.1rem, 5.4vw, 3.7rem); margin: 14px 0 0;
+}
+.intro h2 span { display: block; }
+.intro h2 .grad { background: linear-gradient(90deg, #79c0ff, #c4a8ff 55%, #f29e4c); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.intro-lead { margin-top: 18px; max-width: 54ch; color: var(--muted); font-size: 1.04rem; }
+.intro-cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
+.intro .btn-solid, .intro .btn-ghost {
+  display: inline-flex; align-items: center; padding: 10px 20px; border-radius: 999px;
+  font: inherit; font-weight: 600; font-size: .92rem; text-decoration: none; cursor: pointer;
+}
+.btn-solid { background: var(--obs); color: #08121c; border: 1px solid var(--obs); }
+.btn-solid:hover { background: #a2d4ff; }
+.btn-ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
+.btn-ghost:hover { border-color: var(--obs); }
+.intro-live { display: flex; flex-wrap: wrap; gap: 8px 10px; margin-top: 28px; }
+.chip {
+  display: inline-flex; align-items: baseline; gap: 6px; padding: 6px 12px; border-radius: 999px;
+  border: 1px solid var(--line); background: rgba(255, 255, 255, .03); font-size: .8rem; color: var(--muted);
+}
+.chip b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--dot, var(--faint)); align-self: center; }
+
+@keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+.intro .rise { opacity: 0; animation: rise .8s cubic-bezier(.2, .7, .2, 1) forwards; animation-delay: calc(var(--i, 0) * 110ms + 80ms); }
+.intro::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; opacity: .5;
+  background-image: radial-gradient(rgba(255, 255, 255, .22) 1px, transparent 1px);
+  background-size: 46px 46px; mask-image: radial-gradient(80% 90% at 70% 40%, #000, transparent 80%);
+}
+
+/* ---------- mô phỏng kịch bản ---------- */
+.sc-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 20px; align-items: end; margin-bottom: 6px; }
+.sc-sub { color: var(--muted); max-width: 70ch; font-size: .92rem; margin-bottom: 16px; }
+.sc-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, .75fr); gap: 20px; align-items: start; }
+.presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.preset {
+  font: inherit; font-size: .82rem; color: var(--text); cursor: pointer;
+  padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2);
+}
+.preset:hover { border-color: var(--obs); }
+.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.field { min-width: 0; display: grid; gap: 6px; padding: 10px 12px 11px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.field.changed { border-color: color-mix(in srgb, var(--fc) 70%, var(--line)); }
+.field-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: .82rem; color: var(--muted); }
+.field-top b { color: var(--text); font-weight: 600; }
+.field-input { display: flex; align-items: center; gap: 6px; }
+.field input[type="number"] {
+  width: 5.6em; font: inherit; font-variant-numeric: tabular-nums; color: var(--text);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px;
+}
+.field input[type="number"]::placeholder { color: var(--faint); }
+.field input[type="range"] { flex: 1 1 0; width: 0; min-width: 0; accent-color: var(--fc); }
+.field-input { min-width: 0; }
+.unit { color: var(--faint); font-size: .74rem; white-space: nowrap; }
+.sc-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.sc-actions button { font: inherit; font-weight: 600; font-size: .88rem; padding: 8px 16px; border-radius: 10px; cursor: pointer; }
+.sc-run { background: var(--fc); color: #150d26; border: 1px solid var(--fc); }
+.sc-reset { background: transparent; color: var(--text); border: 1px solid var(--line); }
+.sc-result { --cat: var(--faint); padding: 18px; border: 1px solid var(--line); border-top: 4px solid var(--cat); border-radius: 14px; background: var(--surface-2); position: sticky; top: 64px; }
+.sc-result h3 { font-size: .8rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.sc-big { display: flex; align-items: baseline; gap: 8px; margin-top: 6px; }
+.sc-big strong { font-family: var(--font-num); font-size: 3.2rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.sc-big small { color: var(--muted); }
+.sc-cat { margin-top: 4px; font-weight: 700; color: var(--cat); }
+.sc-delta { margin-top: 8px; font-size: .86rem; color: var(--muted); }
+.sc-delta b.up { color: var(--c-usg); } .sc-delta b.down { color: var(--c-good); }
+.sc-table { width: 100%; margin-top: 14px; font-size: .84rem; }
+.sc-table th { text-align: right; } .sc-table th:first-child { text-align: left; }
+.sc-advice { margin-top: 12px; padding-left: 12px; border-left: 3px solid var(--cat); font-size: .88rem; }
+.sc-note { margin-top: 14px; font-size: .78rem; color: var(--faint); line-height: 1.55; }
+.sc-msg { color: var(--muted); font-size: .9rem; }
+.sc-busy { opacity: .55; transition: opacity .15s; }
+
+@media (max-width: 900px) {
+  .intro { grid-template-columns: 1fr; padding: 32px 22px; min-height: 0; }
+  .sky-wrap { width: 260px; order: -1; justify-self: start; }
+  .sc-grid { grid-template-columns: 1fr; }
+  .sc-result { position: static; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .sky *, .sky { animation: none !important; transition: none !important; }
+  .intro .rise { opacity: 1; animation: none; }
+}
+
+/* ---------- bầu trời: mây và mặt trời ---------- */
+@property --haze { syntax: "<number>"; inherits: true; initial-value: 0; }
+.sky-wrap { margin: 0; justify-self: center; width: min(380px, 80vw); }
+.sky {
+  --haze: 0;
+  --cloud-top: color-mix(in srgb, #f7fbff, #c9ae96 calc(var(--haze) * 100%));
+  --cloud-bot: color-mix(in srgb, #bccbde, #85705f calc(var(--haze) * 100%));
+  --smog: #b09580;
+  display: block; width: 100%; height: auto; overflow: visible;
+  transition: --haze 1.6s ease;
+}
+.sky .c-top { stop-color: var(--cloud-top); }
+.sky .c-bot { stop-color: var(--cloud-bot); }
+.sky .sun-move { transform: translateY(calc(var(--haze) * 46px)); transition: transform 1.6s ease; }
+.sky .sun-body { opacity: calc(1 - var(--haze) * .5); filter: saturate(calc(1 - var(--haze) * .35)); }
+.sky .rays { animation: spin 70s linear infinite; }
+.sky .cloud-main { animation: drift 11s ease-in-out infinite alternate; }
+.sky .cloud-s1 { animation: drift 16s ease-in-out infinite alternate-reverse; }
+.sky .cloud-s2 { animation: drift 22s ease-in-out infinite alternate; }
+.sky .smog { opacity: calc(var(--haze) * .75); }
+.sky .dust circle { fill: var(--smog); opacity: calc(var(--haze) * .8); animation: bob 6s ease-in-out infinite alternate; }
+.sky .dust circle:nth-child(2n) { animation-duration: 8s; animation-delay: -2s; }
+.sky .dust circle:nth-child(3n) { animation-duration: 5s; animation-delay: -3s; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes drift { to { transform: translateX(14px); } }
+@keyframes bob { to { transform: translateY(-9px); } }
+.sky-cap { margin-top: 8px; text-align: center; color: var(--faint); font-size: .76rem; line-height: 1.5; }
+@media (max-width: 900px) { .sky-cap { text-align: left; } }
+.intro-path { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px 10px; padding-top: 4px; }

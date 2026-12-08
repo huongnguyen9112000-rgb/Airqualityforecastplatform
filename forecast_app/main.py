@@ -247,6 +247,36 @@ def forecast_errors(station: str | None = None, limit: int = 48) -> dict[str, An
     return {"summary": tracker.summary(), "recent": tracker.recent(station, limit)}
 
 
+# ---------- mô phỏng kịch bản ----------
+from forecast_app.scenario import clean_values, current_values, run_scenario  # noqa: E402
+from forecast_app.schemas import ScenarioRequest  # noqa: E402
+
+
+@app.get("/api/v1/scenario/{station}")
+def scenario_defaults(station: str) -> dict[str, Any]:
+    """Số đo hiện tại của trạm (để điền sẵn vào form) và giới hạn của từng trường."""
+    try:
+        return current_values(buffer, station)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post("/api/v1/scenario")
+def scenario_run(body: ScenarioRequest) -> dict[str, Any]:
+    """Đổi vài giá trị hiện tại của một trạm rồi dự báo lại (1 giờ, và 3 giờ, 6 giờ nếu có)."""
+    try:
+        values = clean_values(body.values)
+        return run_scenario(predictor, buffer, body.station, values)
+    except WarmingUpError as exc:
+        raise HTTPException(status_code=425, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 # ---------- forecasts ----------
 @app.get("/api/v1/forecasts/latest", response_model=ForecastsLatestResponse)
 def latest_forecasts() -> ForecastsLatestResponse:
