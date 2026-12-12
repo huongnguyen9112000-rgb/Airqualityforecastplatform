@@ -94,6 +94,11 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title=settings.app_name, version=settings.app_version, lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
+
+# Đăng ký / đăng nhập (SQLite, xem forecast_app/auth.py)
+from forecast_app.auth import UserStore, build_auth_router  # noqa: E402
+auth_store = UserStore()
+app.include_router(build_auth_router(auth_store, lambda: buffer.list_stations()))
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
 
