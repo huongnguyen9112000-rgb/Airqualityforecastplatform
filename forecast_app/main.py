@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -16,6 +16,7 @@ from forecast_app.buffer import StationObservationBuffer
 from forecast_app.config import settings
 from forecast_app.consumer import ObservationConsumer
 from forecast_app.predictor import AirQualityPredictor, WarmingUpError
+from forecast_app.sso_client import SSOClient
 from forecast_app.state import ForecastTracker
 from forecast_app.schemas import (
     ForecastRecord,
@@ -100,6 +101,46 @@ from forecast_app.auth import UserStore, build_auth_router  # noqa: E402
 auth_store = UserStore()
 app.include_router(build_auth_router(auth_store, lambda: buffer.list_stations()))
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+
+# Đăng nhập chung (SSO). Chỉ có hiệu lực khi đặt SSO_URL, SSO_CLIENT_ID, SSO_CLIENT_SECRET.
+def hub_login(request: Request, ident: dict, response):
+    """Ánh xạ tài khoản hub sang một dòng trong bảng users của da3 (khóa 'hub:<sub>'),
+    rồi cấp đúng cookie phiên pm25_session như đăng nhập thường. Trạm yêu thích dùng như cũ."""
+    import secrets
+    import sqlite3
+    import time as _time
+    from forecast_app.auth import COOKIE_NAME, hash_password
+    key = "hub:" + ident["sub"]
+    name = (ident.get("username") or ident["name"] or "hub")[:32]
+    row = auth_store._run("SELECT id FROM users WHERE username_key = ?", (key,), one=True)
+    if row:
+        uid = row["id"]
+    else:
+        try:
+            uid = auth_store._run(
+                "INSERT INTO users (username, username_key, pw_hash, created_at) VALUES (?, ?, ?, ?)",
+                (name, key, hash_password(secrets.token_urlsafe(32)), _time.time()), write=True)
+        except sqlite3.IntegrityError:   # hai yêu cầu cùng lúc: dòng đã được tạo
+            uid = auth_store._run("SELECT id FROM users WHERE username_key = ?", (key,), one=True)["id"]
+    proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip()
+    response.set_cookie(COOKIE_NAME, auth_store.create_session(uid), max_age=auth_store.session_seconds,
+                        httponly=True, samesite="lax", secure=(proto == "https" or request.url.scheme == "https"), path="/")
+    return response
+
+
+sso = SSOClient(on_login=hub_login).install(app)
+# Cổng API (tùy chọn): đặt SSO_PROTECT_API=1 để chỉ nhận người đã đăng nhập hoặc Bearer token từ SSO.
+from forecast_app.auth import COOKIE_NAME as _PM_COOKIE
+sso.protect_api(app, [r"^/forecast/", r"^/api/v1/forecasts", r"^/api/v1/scenario"], "da3:forecast",
+                session_ok=lambda r: bool(auth_store.user_for_token(r.cookies.get(_PM_COOKIE))))
+
+
+def require_login_for_writes(request: Request) -> None:
+    """Dashboard vẫn mở công khai. Các thao tác ghi dữ liệu vào bộ đệm cần đăng nhập khi đã bật hub
+    (tài khoản cục bộ hoặc tài khoản hub đều được)."""
+    from forecast_app.auth import COOKIE_NAME
+    if sso.enabled and not auth_store.user_for_token(request.cookies.get(COOKIE_NAME)):
+        raise HTTPException(status_code=401, detail={"code": "unauthorized", "login_url": "/sso/login"})
 
 
 @app.get("/", include_in_schema=False)
@@ -229,13 +270,13 @@ def station_history(station: str, limit: int = 72) -> dict[str, Any]:
     return {"station": station, "count": len(points), "points": points}
 
 
-@app.post("/observations")
+@app.post("/observations", dependencies=[Depends(require_login_for_writes)])
 def ingest_observation(obs: ObservationInput) -> dict[str, str]:
     buffer.add_observation(obs.model_dump())
     return {"status": "accepted", "station": obs.station}
 
 
-@app.post("/observations/poll-now")
+@app.post("/observations/poll-now", dependencies=[Depends(require_login_for_writes)])
 async def poll_now() -> dict[str, int | str | None]:
     ingested = await consumer.poll_once()
     return {
