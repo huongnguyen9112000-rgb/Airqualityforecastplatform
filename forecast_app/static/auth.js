@@ -72,7 +72,10 @@
     msg,
     el("div", { class: "auth-actions" }, cancel, submit)
   );
-  dlg.append(tabs, title, hint, form);
+  const hubBtn = el("a", { class: "auth-hub", href: "/sso/login", hidden: "", text: "Tiếp tục với tài khoản chung" });
+  dlg.append(tabs, title, hint, form, hubBtn);
+  // Chỉ hiện khi dịch vụ đã cấu hình đăng nhập chung (HUB_URL...).
+  fetch("/sso/me").then((r) => r.json()).then((j) => { if (j.enabled) hubBtn.hidden = false; }).catch(() => {});
   document.body.append(dlg);
 
   const setMsg = (t, ok = false) => {

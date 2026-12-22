@@ -47,3 +47,6 @@ button:focus-visible, .auth-dlg input:focus-visible { outline: 2px solid var(--f
   .auth-box { margin-left: 0; width: 100%; justify-content: flex-end; }
 }
 @media (prefers-reduced-motion: reduce) { .auth-btn, .auth-out, .fav-btn { transition: none; } }
+
+.auth-hub{display:block;margin-top:10px;padding:9px 12px;text-align:center;border:1px solid currentColor;border-radius:8px;text-decoration:none;color:inherit;font-weight:600}
+.auth-hub[hidden]{display:none}
