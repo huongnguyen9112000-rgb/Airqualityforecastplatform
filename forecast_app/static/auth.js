@@ -6,6 +6,17 @@
   let mode = "login";
   let appliedFavorite = false;
 
+  const el = (tag, attrs = {}, ...kids) => {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === "class") n.className = v;
+      else if (k === "text") n.textContent = v;
+      else n.setAttribute(k, v);
+    }
+    kids.forEach((c) => n.append(c));
+    return n;
+  };
+
   // Ghi nhớ Guest Mode trong tab hiện tại để trạng thái không mất khi chuyển trang.
   const guestFromUrl = new URLSearchParams(window.location.search).get("guest") === "1";
   if (guestFromUrl) sessionStorage.setItem("pm25_guest_mode", "1");
@@ -36,17 +47,6 @@
       throw e;
     }
     return data;
-  };
-
-  const el = (tag, attrs = {}, ...kids) => {
-    const n = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs)) {
-      if (k === "class") n.className = v;
-      else if (k === "text") n.textContent = v;
-      else n.setAttribute(k, v);
-    }
-    kids.forEach((c) => n.append(c));
-    return n;
   };
 
   // ---------- nút trên thanh đầu trang ----------
