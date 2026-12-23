@@ -218,7 +218,7 @@ def readiness() -> dict[str, Any]:
 @app.get("/api/v1/access")
 def access_mode() -> dict[str, Any]:
     """Public guest access: dashboard and read-only forecast APIs do not require login."""
-    return {"mode": "guest", "login_required": False, "admin_required_for_ingestion": True}
+    return {"mode": "guest", "login_required": False, "login_required_for_ingestion": True}
 
 
 @app.get("/api/v1/status")
