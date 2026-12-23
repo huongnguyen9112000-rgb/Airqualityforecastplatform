@@ -6,6 +6,17 @@
   let mode = "login";
   let appliedFavorite = false;
 
+  // Ghi nhớ Guest Mode trong tab hiện tại để trạng thái không mất khi chuyển trang.
+  const guestFromUrl = new URLSearchParams(window.location.search).get("guest") === "1";
+  if (guestFromUrl) sessionStorage.setItem("pm25_guest_mode", "1");
+  let guestMode = sessionStorage.getItem("pm25_guest_mode") === "1";
+  const guestLabel = el("span", {
+    class: "auth-btn guest-status",
+    text: "Khách · Chế độ Guest",
+    title: "Bạn đang sử dụng ứng dụng ở chế độ khách"
+  });
+  guestLabel.hidden = true;
+
   const call = async (path, method = "GET", body) => {
     const r = await fetch(API + path, {
       method,
@@ -42,7 +53,7 @@
   const box = el("div", { class: "auth-box", id: "authBox" });
   const btn = el("button", { type: "button", class: "auth-btn", id: "authBtn", text: "Đăng nhập" });
   const out = el("button", { type: "button", class: "auth-out", id: "authOut", text: "Đăng xuất", hidden: "" });
-  box.append(btn, out);
+  box.append(guestLabel, btn, out);
   const header = document.querySelector(".topbar");
   if (header) header.append(box);
   else document.body.prepend(box);
@@ -145,6 +156,8 @@
     try {
       const d = await call(mode === "register" ? "/register" : "/login", "POST", { username, password });
       user = d.user;
+      guestMode = false;
+      sessionStorage.removeItem("pm25_guest_mode");
       close();
       render();
       applyFavorite();
@@ -219,11 +232,20 @@
 
   function render() {
     if (user) {
+      guestLabel.hidden = true;
+      btn.hidden = false;
       btn.textContent = "👤 " + user.username;
       btn.classList.add("in");
       btn.title = "Đã đăng nhập";
       out.hidden = false;
+    } else if (guestMode) {
+      // Khi đã vào Guest Mode, thay nút Đăng nhập bằng nhãn trạng thái Khách.
+      btn.hidden = true;
+      guestLabel.hidden = false;
+      out.hidden = true;
     } else {
+      guestLabel.hidden = true;
+      btn.hidden = false;
       btn.textContent = "Đăng nhập";
       btn.classList.remove("in");
       btn.title = "";
