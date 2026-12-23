@@ -194,6 +194,26 @@ def health() -> HealthResponse:
         metrics_summary=predictor.metrics_summary,
     )
 
+@app.get("/ready")
+def readiness() -> dict[str, Any]:
+    """Readiness giàu ngữ cảnh: phân biệt app sống, model nạp và dữ liệu đủ để dự báo."""
+    stats = buffer.stats(settings.min_history_hours)
+    ready = predictor.is_loaded and stats["buffer_ready_stations"] > 0
+    return {
+        "status": "ready" if ready else "warming_up",
+        "model_loaded": predictor.is_loaded,
+        "model_name": predictor.model_name if predictor.is_loaded else None,
+        "consumer_connected": consumer.connected,
+        "data_status": _data_status(stats),
+        "tracked_stations": stats["tracked_stations"],
+        "buffer_ready_stations": stats["buffer_ready_stations"],
+        "buffered_observations": stats["total_buffered_observations"],
+        "storage": {"backend": "in_memory", "persistent": False},
+        "last_poll_at": consumer.last_poll_at,
+        "last_error": consumer.last_error,
+    }
+
+
 
 @app.get("/api/v1/status")
 def status() -> dict[str, Any]:
