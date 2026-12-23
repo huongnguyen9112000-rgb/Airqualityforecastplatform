@@ -10,7 +10,7 @@ def test_guest_access_mode_is_public_and_read_only():
     assert response.json() == {
         "mode": "guest",
         "login_required": False,
-        "admin_required_for_ingestion": True,
+        "login_required_for_ingestion": True,
     }
 
 
