@@ -239,9 +239,12 @@
       btn.title = "Đã đăng nhập";
       out.hidden = false;
     } else if (guestMode) {
-      // Khi đã vào Guest Mode, thay nút Đăng nhập bằng nhãn trạng thái Khách.
-      btn.hidden = true;
+      // Hiện đồng thời trạng thái khách và nút đăng nhập để người dùng có thể chuyển tài khoản bất cứ lúc nào.
       guestLabel.hidden = false;
+      btn.hidden = false;
+      btn.textContent = "Đăng nhập";
+      btn.classList.remove("in");
+      btn.title = "Đăng nhập bằng tài khoản";
       out.hidden = true;
     } else {
       guestLabel.hidden = true;
