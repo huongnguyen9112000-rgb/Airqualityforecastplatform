@@ -73,8 +73,18 @@
     el("div", { class: "auth-actions" }, cancel, submit)
   );
   const hubBtn = el("a", { class: "auth-hub", href: "/sso/login", hidden: "", text: "Tiếp tục với tài khoản chung" });
-  const guestBtn = el("button", { type: "button", class: "auth-hub auth-guest", text: "Truy cập nhanh (Chế độ Khách)" });
-  guestBtn.addEventListener("click", () => close());
+  const guestBtn = el("a", {
+    class: "auth-hub auth-guest",
+    href: "/?guest=1",
+    text: "Truy cập nhanh (Chế độ Khách)",
+    role: "button",
+    style: "cursor:pointer"
+  });
+  guestBtn.addEventListener("click", (event) => {
+    // Điều hướng trực tiếp để không phụ thuộc vào trạng thái của hộp thoại đăng nhập.
+    event.preventDefault();
+    window.location.assign("/?guest=1");
+  });
   dlg.append(tabs, title, hint, form, hubBtn, guestBtn);
   // Chỉ hiện khi dịch vụ đã cấu hình đăng nhập chung (HUB_URL...).
   fetch("/sso/me").then((r) => r.json()).then((j) => { if (j.enabled) hubBtn.hidden = false; }).catch(() => {});
